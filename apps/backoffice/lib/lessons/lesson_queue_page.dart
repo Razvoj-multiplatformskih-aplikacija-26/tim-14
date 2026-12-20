@@ -44,8 +44,7 @@ class _LessonQueuePageState extends State<LessonQueuePage> {
         builder: (context, state) => switch (state) {
           LessonQueueInitial() || LessonQueueLoading() => const Center(child: CircularProgressIndicator()),
           final LessonQueueFailure failed => _FailureView(failure: failed.failure),
-          LessonQueueEmpty() => const _EmptyView(),
-          final LessonQueueLoaded loaded => _LoadedView(state: loaded),
+          final LessonQueueLoaded loaded => loaded.rows.isEmpty ? const _EmptyView() : _LoadedView(state: loaded),
         },
       ),
     );

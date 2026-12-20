@@ -6,6 +6,7 @@ import 'package:api_mapping/api_mapping.dart';
 import 'package:backoffice/data/demo_data.dart';
 import 'package:backoffice/data/local/local_database.dart';
 import 'package:backoffice/data/local_first_lessons.dart';
+import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -314,5 +315,41 @@ void main() {
 
       expect(await db.select(db.storedLessons).get(), isEmpty);
     });
+  });
+
+  // Isti Bloc kao na ekranu, nad pravom lokalnom bazom.
+  test('the Bloc shows an offline change at once, and keeps the list while the server is off', () async {
+    await downloaded(db, [confirmed]);
+    server.failure = RepositoryFailure.unreachable;
+    final bloc = LessonQueueBloc(
+      lessons,
+      milica,
+      ConfirmLesson(lessons, const SystemClock(), milica),
+      RejectLesson(lessons, const SystemClock(), milica),
+      RecordHeld(lessons, const SystemClock(), milica),
+      RecordNoShow(lessons, const SystemClock(), milica),
+    );
+    addTearDown(bloc.close);
+    Future<LessonQueueLoaded> stateWhere(bool Function(LessonQueueLoaded state) test) async {
+      bool matches(LessonQueueState state) => state is LessonQueueLoaded && test(state);
+      return (matches(bloc.state) ? bloc.state : await bloc.stream.firstWhere(matches)) as LessonQueueLoaded;
+    }
+
+    bloc.add(QueueRequested());
+    final opened = await stateWhere((state) => state.refreshFailure != null);
+    expect(opened.rows, [QueueRow(confirmed)]);
+    expect(opened.refreshFailure, RepositoryFailure.unreachable);
+
+    bloc
+      ..add(TabChanged(QueueTab.confirmed))
+      ..add(HeldPressed());
+    final changed = await stateWhere((state) => state.snapshot.waiting.isNotEmpty);
+    expect(changed.rows.single.tab, QueueTab.held);
+
+    server.failure = null;
+    bloc.add(QueueRefreshed());
+    final sent = await stateWhere((state) => state.snapshot.waiting.isEmpty && state.refreshFailure == null);
+    expect(sent.rows.map((row) => row.lesson.id), contains(confirmed.id));
+    expect(server.lessonWith(confirmed.id).status, isA<Held>());
   });
 }

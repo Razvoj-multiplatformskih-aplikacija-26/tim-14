@@ -11,12 +11,16 @@ enum QueueAction { confirm, reject, held, noShow }
 
 // Jedan red u redu zahteva.
 class QueueRow extends Equatable {
-  const QueueRow({required this.lesson, required this.actions});
+  const QueueRow(this.lesson);
 
   final Lesson lesson;
 
-  // Dugmad koja red nudi. Zavise samo od statusa.
-  final List<QueueAction> actions;
+  // Dugmad koja red nudi. Zavise samo od statusa: da li je čas već počeo proverava domen tek kad se dugme pritisne.
+  List<QueueAction> get actions => switch (lesson.status) {
+    Pending() => const [QueueAction.confirm, QueueAction.reject],
+    Confirmed() => const [QueueAction.held, QueueAction.noShow],
+    _ => const [],
+  };
 
   QueueTab get tab => switch (lesson.status) {
     Pending() => QueueTab.pending,
@@ -26,7 +30,7 @@ class QueueRow extends Equatable {
   };
 
   @override
-  List<Object?> get props => [lesson, actions];
+  List<Object?> get props => [lesson];
 }
 
 sealed class LessonQueueState extends Equatable {
@@ -44,7 +48,7 @@ class LessonQueueLoading extends LessonQueueState {
   const LessonQueueLoading();
 }
 
-// Učitavanje nije uspelo. Nosi samo vrstu greške, a tekst za ekran pravi aplikacija.
+// Osvežavanje nije uspelo, a nema ni ranije sačuvane liste. Nosi samo vrstu greške, a tekst za ekran pravi aplikacija.
 class LessonQueueFailure extends LessonQueueState {
   const LessonQueueFailure(this.failure);
 
@@ -54,27 +58,49 @@ class LessonQueueFailure extends LessonQueueState {
   List<Object?> get props => [failure];
 }
 
-class LessonQueueEmpty extends LessonQueueState {
-  const LessonQueueEmpty();
-}
-
+// Lista je na ekranu. Može da bude i prazna, i može da bude stara, ako poslednje osvežavanje nije uspelo.
 class LessonQueueLoaded extends LessonQueueState {
-  const LessonQueueLoaded(this.rows, {required this.tab, this.selectedId, this.notice});
+  const LessonQueueLoaded(this.snapshot, {required this.tab, this.selectedId, this.refreshFailure, this.notice});
 
-  // Svi časovi iz svih tabova, pa promena taba ne učitava ništa ponovo.
-  final List<QueueRow> rows;
+  // Poslednje što je stiglo iz LessonFeed: svi časovi iz svih tabova i kada su preuzeti.
+  final LessonSnapshot snapshot;
   final QueueTab tab;
 
   // Izabrani red. Drži ga Bloc, pa ostaje izabran i kad se tabela pretvori u listu.
   final LessonId? selectedId;
 
+  // Zašto poslednje osvežavanje nije uspelo. null: uspelo je.
+  final RepositoryFailure? refreshFailure;
+
   // Ishod poslednje akcije koji ekran prikaže kao SnackBar: odbijeno pravilo ili greška veze.
   final ActionNotice? notice;
+
+  List<QueueRow> get rows => [for (final lesson in snapshot.lessons) QueueRow(lesson)];
 
   List<QueueRow> get visibleRows => rows.where((row) => row.tab == tab).toList();
 
   QueueRow? get selected => rows.where((row) => row.lesson.id == selectedId).firstOrNull;
 
+  // Kopije sa jednom izmenom. Bez notice, inače bi se isti SnackBar pokazao ponovo.
+
+  LessonQueueLoaded select(LessonId? id, {QueueTab? tab}) =>
+      LessonQueueLoaded(snapshot, tab: tab ?? this.tab, selectedId: id, refreshFailure: refreshFailure);
+
+  LessonQueueLoaded withRefreshFailure(RepositoryFailure? failure) =>
+      LessonQueueLoaded(snapshot, tab: tab, selectedId: selectedId, refreshFailure: failure);
+
+  LessonQueueLoaded withNotice(ActionNotice? notice) =>
+      LessonQueueLoaded(snapshot, tab: tab, selectedId: selectedId, refreshFailure: refreshFailure, notice: notice);
+
   @override
-  List<Object?> get props => [rows, tab, selectedId, notice];
+  List<Object?> get props => [
+    snapshot.lessons,
+    snapshot.refreshedAt,
+    snapshot.waiting,
+    snapshot.refusals,
+    tab,
+    selectedId,
+    refreshFailure,
+    notice,
+  ];
 }

@@ -3,7 +3,6 @@ library;
 export 'src/clock.dart';
 export 'src/lessons/cancel_lesson.dart';
 export 'src/lessons/confirm_lesson.dart';
-export 'src/lessons/get_lesson_queue.dart';
 export 'src/lessons/get_my_lessons.dart';
 export 'src/lessons/online_lesson_feed.dart';
 export 'src/lessons/record_held.dart';

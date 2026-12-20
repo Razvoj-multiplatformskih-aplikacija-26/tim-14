@@ -9,25 +9,6 @@ void main() {
   final inOneHour = now.add(const Duration(hours: 1));
   final halfHourAgo = now.subtract(const Duration(minutes: 30));
 
-  group('GetLessonQueue', () {
-    test('returns only my lessons, sorted by start', () async {
-      final later = lessonAt(now.add(const Duration(days: 5)), id: 'later');
-      final sooner = lessonAt(now.add(const Duration(days: 1)), id: 'sooner');
-      final notMine = lessonAt(inTwoDays, id: 'not-mine', professorId: const UserId('nikola'));
-      final repository = InMemoryLessonRepository([later, notMine, sooner]);
-
-      final lessons = await GetLessonQueue(repository, professor)();
-
-      expect(lessons, [sooner, later]);
-    });
-
-    test('a repository error is passed on', () async {
-      final repository = InMemoryLessonRepository()..fail = true;
-
-      expect(() => GetLessonQueue(repository, professor)(), throwsA(isA<RepositoryException>()));
-    });
-  });
-
   group('ConfirmLesson', () {
     test('confirms the request and rejects the other pending requests for the slot', () async {
       final request = lessonAt(inTwoDays, id: 'ana');

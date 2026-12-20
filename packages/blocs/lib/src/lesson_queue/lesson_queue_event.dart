@@ -4,13 +4,13 @@ import 'lesson_queue_state.dart';
 
 sealed class LessonQueueEvent {}
 
-// Ekran sa zahtevima je otvoren.
+// Profesor se prijavio: počinje slušanje podataka i osvežavanje na svakih 15 sekundi.
 class QueueRequested extends LessonQueueEvent {}
 
 // Profesor je kliknuo "Pokušaj ponovo" posle greške.
 class QueueRetried extends LessonQueueEvent {}
 
-// Dugme Osveži, Ctrl+R / Cmd+R ili ponovni ulazak u deo. Lista ostaje na ekranu dok stižu novi podaci.
+// Dugme Osveži, Ctrl+R / Cmd+R, ponovni ulazak u deo, tajmer ili kraj akcije. Lista ostaje na ekranu.
 class QueueRefreshed extends LessonQueueEvent {}
 
 class TabChanged extends LessonQueueEvent {

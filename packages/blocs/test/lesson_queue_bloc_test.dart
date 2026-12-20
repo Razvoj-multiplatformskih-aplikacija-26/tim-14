@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
@@ -7,9 +9,6 @@ import 'package:use_cases/use_cases.dart';
 import 'fakes.dart';
 
 void main() {
-  const pendingActions = [QueueAction.confirm, QueueAction.reject];
-  const confirmedActions = [QueueAction.held, QueueAction.noShow];
-
   final held = lessonAt(
     now.subtract(const Duration(days: 7)),
     id: 'held',
@@ -22,28 +21,28 @@ void main() {
     id: 'confirmed',
     status: Confirmed(at: now),
   );
-
-  final rows = [
-    QueueRow(lesson: held, actions: const []),
-    QueueRow(lesson: first, actions: pendingActions),
-    QueueRow(lesson: second, actions: pendingActions),
-    QueueRow(lesson: confirmed, actions: confirmedActions),
-  ];
+  final lessons = [held, first, second, confirmed];
 
   // Tri zahteva za isti termin i jedan za kasniji.
   final chosen = lessonAt(now.add(const Duration(days: 5)), id: 'chosen', slot: 'thu-17');
   final rivalA = lessonAt(now.add(const Duration(days: 5)), id: 'rival-a', slot: 'thu-17');
   final rivalB = lessonAt(now.add(const Duration(days: 5)), id: 'rival-b', slot: 'thu-17');
   final nextRequest = lessonAt(now.add(const Duration(days: 6)), id: 'next');
+  final sooner = lessonAt(now.add(const Duration(days: 1)), id: 'sooner');
 
   late InMemoryLessonRepository repository;
+  late FakeLessonFeed feed;
 
-  setUp(() => repository = InMemoryLessonRepository());
+  setUp(() {
+    repository = InMemoryLessonRepository(lessons);
+    feed = FakeLessonFeed();
+  });
 
-  LessonQueueBloc buildBloc() {
+  LessonQueueBloc blocOver(LessonFeed feed) {
     final clock = FixedClock(now);
     return LessonQueueBloc(
-      GetLessonQueue(repository, professor),
+      feed,
+      professor,
       ConfirmLesson(repository, clock, professor),
       RejectLesson(repository, clock, professor),
       RecordHeld(repository, clock, professor),
@@ -51,340 +50,414 @@ void main() {
     );
   }
 
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'shows the queue sorted, with the first pending request selected',
-    setUp: () => repository = InMemoryLessonRepository([second, held, confirmed, first]),
-    build: buildBloc,
-    act: (bloc) => bloc.add(QueueRequested()),
-    expect: () => [const LessonQueueLoading(), LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id)],
+  // Lista stiže iz repozitorijuma, kao u pregledaču.
+  LessonQueueBloc buildBloc() => blocOver(OnlineLessonFeed(repository, FixedClock(now)));
+
+  // Listu i greške šalje test.
+  LessonQueueBloc buildBlocWithFakeFeed() => blocOver(feed);
+
+  LessonQueueLoaded loaded(
+    List<Lesson> lessons, {
+    QueueTab tab = QueueTab.pending,
+    LessonId? selected,
+    RepositoryFailure? refreshFailure,
+    ActionNotice? notice,
+  }) => LessonQueueLoaded(
+    LessonSnapshot(lessons, refreshedAt: now),
+    tab: tab,
+    selectedId: selected,
+    refreshFailure: refreshFailure,
+    notice: notice,
   );
 
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'is empty when there are no lessons',
-    setUp: () => repository = InMemoryLessonRepository(),
-    build: buildBloc,
-    act: (bloc) => bloc.add(QueueRequested()),
-    expect: () => [const LessonQueueLoading(), const LessonQueueEmpty()],
-  );
+  // Ekran je otvoren i lista je stigla. Testovi posle ovoga preskaču ta dva stanja (skip: 2).
+  Future<void> open(LessonQueueBloc bloc) async {
+    bloc.add(QueueRequested());
+    await pumpEventQueue();
+  }
 
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'shows a failure when the repository throws',
-    setUp: () => repository = InMemoryLessonRepository([first])..fail = true,
-    build: buildBloc,
-    act: (bloc) => bloc.add(QueueRequested()),
-    expect: () => [const LessonQueueLoading(), const LessonQueueFailure(RepositoryFailure.unavailable)],
-  );
+  test('a row offers buttons by its status', () {
+    expect(QueueRow(first).actions, [QueueAction.confirm, QueueAction.reject]);
+    expect(QueueRow(confirmed).actions, [QueueAction.held, QueueAction.noShow]);
+    expect(QueueRow(held).actions, isEmpty);
+  });
 
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'retry after a failure loads the queue',
-    setUp: () => repository = InMemoryLessonRepository([first]),
-    build: buildBloc,
-    seed: () => const LessonQueueFailure(RepositoryFailure.unavailable),
-    act: (bloc) => bloc.add(QueueRetried()),
-    expect: () => [
-      const LessonQueueLoading(),
-      LessonQueueLoaded(
-        [QueueRow(lesson: first, actions: pendingActions)],
-        tab: QueueTab.pending,
-        selectedId: first.id,
-      ),
-    ],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'moving down selects the next row',
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) => bloc.add(SelectionMoved(1)),
-    expect: () => [LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: second.id)],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'moving up on the first row stays there',
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) => bloc.add(SelectionMoved(-1)),
-    expect: () => <LessonQueueState>[],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'moving down on the last row stays there',
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: second.id),
-    act: (bloc) => bloc.add(SelectionMoved(1)),
-    expect: () => <LessonQueueState>[],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'clicking a row selects it',
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) => bloc.add(RowSelected(second.id)),
-    expect: () => [LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: second.id)],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'changing the tab shows its rows and selects the first one',
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) => bloc.add(TabChanged(QueueTab.confirmed)),
-    expect: () => [LessonQueueLoaded(rows, tab: QueueTab.confirmed, selectedId: confirmed.id)],
-    verify: (bloc) {
-      final state = bloc.state as LessonQueueLoaded;
-      expect(state.visibleRows, [QueueRow(lesson: confirmed, actions: confirmedActions)]);
-    },
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'changing to an empty tab selects nothing',
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) => bloc.add(TabChanged(QueueTab.archive)),
-    expect: () => [LessonQueueLoaded(rows, tab: QueueTab.archive)],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'confirming a request rejects the others for that slot and selects the next request',
-    setUp: () => repository = InMemoryLessonRepository([chosen, rivalA, rivalB, nextRequest]),
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(
-      [
-        QueueRow(lesson: chosen, actions: pendingActions),
-        QueueRow(lesson: rivalA, actions: pendingActions),
-        QueueRow(lesson: rivalB, actions: pendingActions),
-        QueueRow(lesson: nextRequest, actions: pendingActions),
-      ],
-      tab: QueueTab.pending,
-      selectedId: chosen.id,
-    ),
-    act: (bloc) => bloc.add(ConfirmPressed()),
-    expect: () => [
-      LessonQueueLoaded(
-        [
-          QueueRow(
-            lesson: chosen.copyWith(status: Confirmed(at: now)),
-            actions: confirmedActions,
-          ),
-          QueueRow(
-            lesson: rivalA.copyWith(
-              status: Rejected(cause: RejectionCause.slotTaken, at: now),
-            ),
-            actions: const [],
-          ),
-          QueueRow(
-            lesson: rivalB.copyWith(
-              status: Rejected(cause: RejectionCause.slotTaken, at: now),
-            ),
-            actions: const [],
-          ),
-          QueueRow(lesson: nextRequest, actions: pendingActions),
-        ],
-        tab: QueueTab.pending,
-        selectedId: nextRequest.id,
-      ),
-    ],
-    verify: (_) => expect(
-      {for (final lesson in repository.lessons) lesson.id: lesson.status},
-      {
-        chosen.id: Confirmed(at: now),
-        rivalA.id: Rejected(cause: RejectionCause.slotTaken, at: now),
-        rivalB.id: Rejected(cause: RejectionCause.slotTaken, at: now),
-        nextRequest.id: const Pending(),
-      },
-    ),
-  );
-
-  // Posle svakog odbijanja lista se tiho osveži. Ovde je u repozitorijumu samo potvrđeni čas.
-  final reloadedConfirmed = [QueueRow(lesson: confirmed, actions: confirmedActions)];
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'marking a future lesson as held shows an error, then reloads',
-    setUp: () => repository = InMemoryLessonRepository([confirmed]),
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.confirmed, selectedId: confirmed.id),
-    act: (bloc) => bloc.add(HeldPressed()),
-    expect: () => [
-      LessonQueueLoaded(
-        rows,
-        tab: QueueTab.confirmed,
-        selectedId: confirmed.id,
-        notice: const ActionRejected(LessonNotStarted()),
-      ),
-      LessonQueueLoaded(reloadedConfirmed, tab: QueueTab.confirmed, selectedId: confirmed.id),
-    ],
-    verify: (_) => expect(repository.lessons.single.status, isA<Confirmed>()),
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'the same error shows again on the second press',
-    setUp: () => repository = InMemoryLessonRepository([confirmed]),
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(
-      rows,
-      tab: QueueTab.confirmed,
-      selectedId: confirmed.id,
-      notice: const ActionRejected(LessonNotStarted()),
-    ),
-    act: (bloc) => bloc.add(HeldPressed()),
-    expect: () => [
-      LessonQueueLoaded(rows, tab: QueueTab.confirmed, selectedId: confirmed.id),
-      LessonQueueLoaded(
-        rows,
-        tab: QueueTab.confirmed,
-        selectedId: confirmed.id,
-        notice: const ActionRejected(LessonNotStarted()),
-      ),
-      LessonQueueLoaded(reloadedConfirmed, tab: QueueTab.confirmed, selectedId: confirmed.id),
-    ],
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'a second action while the first one is saving is ignored',
-    setUp: () => repository = InMemoryLessonRepository([held, first, second, confirmed]),
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) => bloc
-      ..add(ConfirmPressed())
-      ..add(RejectPressed()),
-    expect: () => [
-      LessonQueueLoaded(
-        [
-          QueueRow(lesson: held, actions: const []),
-          QueueRow(
-            lesson: first.copyWith(status: Confirmed(at: now)),
-            actions: confirmedActions,
-          ),
-          QueueRow(lesson: second, actions: pendingActions),
-          QueueRow(lesson: confirmed, actions: confirmedActions),
-        ],
-        tab: QueueTab.pending,
-        selectedId: second.id,
-      ),
-    ],
-    verify: (_) => expect(repository.lessons.firstWhere((lesson) => lesson.id == first.id).status, isA<Confirmed>()),
-  );
-
-  blocTest<LessonQueueBloc, LessonQueueState>(
-    'a repository error during an action keeps the list and shows the failure',
-    setUp: () => repository = InMemoryLessonRepository([first]),
-    build: buildBloc,
-    seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-    act: (bloc) {
-      repository.fail = true;
-      bloc.add(ConfirmPressed());
-    },
-    expect: () => [
-      LessonQueueLoaded(
-        rows,
-        tab: QueueTab.pending,
-        selectedId: first.id,
-        notice: const ActionFailed(RepositoryFailure.unavailable),
-      ),
-    ],
-  );
-
-  group('late client', () {
-    // Učenik je povukao zahtev, a profesor još gleda staru listu u kojoj je zahtev na čekanju.
-    final withdrawn = first.copyWith(
-      status: Cancelled(by: student.id, at: now),
+  group('opening', () {
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'shows the queue sorted, with the first pending request selected',
+      setUp: () => repository = InMemoryLessonRepository([second, held, confirmed, first]),
+      build: buildBloc,
+      act: open,
+      expect: () => [const LessonQueueLoading(), loaded(lessons, selected: first.id)],
     );
 
     blocTest<LessonQueueBloc, LessonQueueState>(
-      'a refused action shows the reason, then reloads without a spinner',
-      setUp: () => repository = InMemoryLessonRepository([held, withdrawn, second, confirmed]),
+      'a professor without lessons gets an empty list',
+      setUp: () => repository = InMemoryLessonRepository(),
       build: buildBloc,
-      seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-      act: (bloc) => bloc.add(ConfirmPressed()),
+      act: open,
+      expect: () => [const LessonQueueLoading(), loaded([])],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'shows a failure when nothing is stored and the refresh fails',
+      setUp: () => repository.fail = true,
+      build: buildBloc,
+      act: open,
+      expect: () => [const LessonQueueLoading(), const LessonQueueFailure(RepositoryFailure.unavailable)],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'retry after a failure loads the queue',
+      setUp: () => repository.fail = true,
+      build: buildBloc,
+      act: (bloc) async {
+        await open(bloc);
+        repository.fail = false;
+        bloc.add(QueueRetried());
+      },
+      skip: 2,
+      expect: () => [const LessonQueueLoading(), loaded(lessons, selected: first.id)],
+    );
+
+    // Bez mreže: lista je sačuvana na računaru, a osvežavanje ne uspeva.
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'without the server the stored list is shown, also when the failure comes before the list',
+      setUp: () => feed.failure = RepositoryFailure.unreachable,
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver(lessons);
+      },
       expect: () => [
-        LessonQueueLoaded(
-          rows,
-          tab: QueueTab.pending,
-          selectedId: first.id,
-          notice: const ActionRejected(LessonChanged()),
-        ),
-        // Povučen zahtev je sad u arhivi, pa izbor prelazi na red koji je na njegovom mestu.
-        LessonQueueLoaded(
-          [
-            QueueRow(lesson: held, actions: const []),
-            QueueRow(lesson: withdrawn, actions: const []),
-            QueueRow(lesson: second, actions: pendingActions),
-            QueueRow(lesson: confirmed, actions: confirmedActions),
-          ],
-          tab: QueueTab.pending,
-          selectedId: second.id,
-        ),
+        const LessonQueueLoading(),
+        const LessonQueueFailure(RepositoryFailure.unreachable),
+        loaded(lessons, selected: first.id, refreshFailure: RepositoryFailure.unreachable),
       ],
-      verify: (_) => expect(repository.lessons.firstWhere((lesson) => lesson.id == first.id), withdrawn),
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'without the server the stored list is shown, also when the list comes before the failure',
+      setUp: () => feed
+        ..failure = RepositoryFailure.unreachable
+        ..gate = Completer(),
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver(lessons);
+        await pumpEventQueue();
+        feed.gate!.complete();
+      },
+      expect: () => [
+        const LessonQueueLoading(),
+        loaded(lessons, selected: first.id),
+        loaded(lessons, selected: first.id, refreshFailure: RepositoryFailure.unreachable),
+      ],
+    );
+
+    // Lokalna baza javi promenu tek posle uspešnog osvežavanja, pa stara greška ne sme da se prenese.
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'a list that arrives after a good refresh does not carry the old failure',
+      setUp: () => feed.failure = RepositoryFailure.unreachable,
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.failure = null;
+        bloc.add(QueueRefreshed());
+        await pumpEventQueue();
+        feed.deliver(lessons);
+      },
+      skip: 2,
+      expect: () => [const LessonQueueLoading(), loaded(lessons, selected: first.id)],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'nothing stored yet is not an empty list',
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliverNothing();
+      },
+      expect: () => [const LessonQueueLoading()],
+    );
+  });
+
+  group('selection', () {
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'moving down selects the next row',
+      build: buildBloc,
+      seed: () => loaded(lessons, selected: first.id),
+      act: (bloc) => bloc.add(SelectionMoved(1)),
+      expect: () => [loaded(lessons, selected: second.id)],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'moving up on the first row stays there',
+      build: buildBloc,
+      seed: () => loaded(lessons, selected: first.id),
+      act: (bloc) => bloc.add(SelectionMoved(-1)),
+      expect: () => <LessonQueueState>[],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'moving down on the last row stays there',
+      build: buildBloc,
+      seed: () => loaded(lessons, selected: second.id),
+      act: (bloc) => bloc.add(SelectionMoved(1)),
+      expect: () => <LessonQueueState>[],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'clicking a row selects it, and the reason of a failed refresh stays',
+      build: buildBloc,
+      seed: () => loaded(lessons, selected: first.id, refreshFailure: RepositoryFailure.unreachable),
+      act: (bloc) => bloc.add(RowSelected(second.id)),
+      expect: () => [loaded(lessons, selected: second.id, refreshFailure: RepositoryFailure.unreachable)],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'changing the tab shows its rows and selects the first one',
+      build: buildBloc,
+      seed: () => loaded(lessons, selected: first.id),
+      act: (bloc) => bloc.add(TabChanged(QueueTab.confirmed)),
+      expect: () => [loaded(lessons, tab: QueueTab.confirmed, selected: confirmed.id)],
+      verify: (bloc) => expect((bloc.state as LessonQueueLoaded).visibleRows, [QueueRow(confirmed)]),
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'changing to an empty tab selects nothing',
+      build: buildBloc,
+      seed: () => loaded(lessons, selected: first.id),
+      act: (bloc) => bloc.add(TabChanged(QueueTab.archive)),
+      expect: () => [loaded(lessons, tab: QueueTab.archive)],
+    );
+  });
+
+  group('new data', () {
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'reaches the screen by itself and keeps the selection',
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver(lessons);
+        await pumpEventQueue();
+        bloc.add(RowSelected(second.id));
+        await pumpEventQueue();
+        // Nov zahtev dođe ispred, pa je izabrani čas sad u drugom redu tabele.
+        feed.deliver([sooner, ...lessons]);
+      },
+      skip: 3,
+      expect: () => [
+        loaded([sooner, ...lessons], selected: second.id),
+      ],
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'when the selected lesson leaves the tab, the one in its place is selected',
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver([first, second]);
+        await pumpEventQueue();
+        feed.deliver([first.copyWith(status: Confirmed(at: now)), second]);
+      },
+      skip: 2,
+      expect: () => [
+        loaded([first.copyWith(status: Confirmed(at: now)), second], selected: second.id),
+      ],
     );
   });
 
   group('refresh', () {
     blocTest<LessonQueueBloc, LessonQueueState>(
-      'reloads without a spinner and keeps the selection',
-      setUp: () => repository = InMemoryLessonRepository([held, first, second, confirmed, nextRequest]),
+      'a failed refresh keeps the list and remembers why, the next good one clears it',
       build: buildBloc,
-      seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: second.id),
-      act: (bloc) => bloc.add(QueueRefreshed()),
+      act: (bloc) async {
+        await open(bloc);
+        repository
+          ..fail = true
+          ..failure = RepositoryFailure.unreachable;
+        bloc.add(QueueRefreshed());
+        await pumpEventQueue();
+        repository.fail = false;
+        bloc.add(QueueRefreshed());
+      },
+      skip: 2,
       expect: () => [
-        LessonQueueLoaded(
-          [...rows, QueueRow(lesson: nextRequest, actions: pendingActions)],
-          tab: QueueTab.pending,
-          selectedId: second.id,
-        ),
+        loaded(lessons, selected: first.id, refreshFailure: RepositoryFailure.unreachable),
+        loaded(lessons, selected: first.id),
       ],
     );
 
     blocTest<LessonQueueBloc, LessonQueueState>(
-      'a failed refresh keeps the list and shows the failure',
-      setUp: () => repository = InMemoryLessonRepository([first])..fail = true,
+      'while one is running, another is not started',
+      setUp: () => feed.gate = Completer(),
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        bloc.add(QueueRefreshed());
+        await pumpEventQueue();
+        feed.gate!.complete();
+      },
+      verify: (_) => expect(feed.refreshCalls, 1),
+    );
+
+    // Osvežavanje u toku je možda preuzelo listu pre potvrde, pa bi ekran pokazivao staro stanje do sledećeg.
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'an action that ends while one is running gets its own refresh after it',
+      setUp: () => feed.gate = Completer(),
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver(lessons);
+        await pumpEventQueue();
+        bloc.add(ConfirmPressed());
+        await pumpEventQueue();
+        expect(feed.refreshCalls, 1);
+        feed.gate!.complete();
+      },
+      verify: (_) => expect(feed.refreshCalls, 2),
+    );
+  });
+
+  group('actions', () {
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'confirming a request rejects the others for that slot and selects the next request',
+      setUp: () => repository = InMemoryLessonRepository([chosen, rivalA, rivalB, nextRequest]),
       build: buildBloc,
-      seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-      act: (bloc) => bloc.add(QueueRefreshed()),
+      act: (bloc) async {
+        await open(bloc);
+        bloc.add(ConfirmPressed());
+      },
+      skip: 2,
       expect: () => [
-        LessonQueueLoaded(
-          rows,
-          tab: QueueTab.pending,
-          selectedId: first.id,
-          notice: const ActionFailed(RepositoryFailure.unavailable),
+        loaded([
+          chosen.copyWith(status: Confirmed(at: now)),
+          rivalA.copyWith(
+            status: Rejected(cause: RejectionCause.slotTaken, at: now),
+          ),
+          rivalB.copyWith(
+            status: Rejected(cause: RejectionCause.slotTaken, at: now),
+          ),
+          nextRequest,
+        ], selected: nextRequest.id),
+      ],
+      verify: (_) => expect(
+        {for (final lesson in repository.lessons) lesson.id: lesson.status},
+        {
+          chosen.id: Confirmed(at: now),
+          rivalA.id: Rejected(cause: RejectionCause.slotTaken, at: now),
+          rivalB.id: Rejected(cause: RejectionCause.slotTaken, at: now),
+          nextRequest.id: const Pending(),
+        },
+      ),
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'marking a future lesson as held shows the reason',
+      build: buildBloc,
+      act: (bloc) async {
+        await open(bloc);
+        bloc.add(TabChanged(QueueTab.confirmed));
+        await pumpEventQueue();
+        bloc.add(HeldPressed());
+      },
+      skip: 3,
+      expect: () => [
+        loaded(
+          lessons,
+          tab: QueueTab.confirmed,
+          selected: confirmed.id,
+          notice: const ActionRejected(LessonNotStarted()),
         ),
+        loaded(lessons, tab: QueueTab.confirmed, selected: confirmed.id),
+      ],
+      verify: (_) =>
+          expect(repository.lessons.firstWhere((lesson) => lesson.id == confirmed.id).status, isA<Confirmed>()),
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'the same error shows again on the second press',
+      build: buildBloc,
+      seed: () => loaded(
+        lessons,
+        tab: QueueTab.confirmed,
+        selected: confirmed.id,
+        notice: const ActionRejected(LessonNotStarted()),
+      ),
+      act: (bloc) => bloc.add(HeldPressed()),
+      expect: () => [
+        loaded(lessons, tab: QueueTab.confirmed, selected: confirmed.id),
+        loaded(
+          lessons,
+          tab: QueueTab.confirmed,
+          selected: confirmed.id,
+          notice: const ActionRejected(LessonNotStarted()),
+        ),
+        loaded(lessons, tab: QueueTab.confirmed, selected: confirmed.id),
       ],
     );
 
-    // Ugašen server: umesto stare liste ekran „Nema veze sa serverom“. Pokušaj ponovo je test ispod.
     blocTest<LessonQueueBloc, LessonQueueState>(
-      'a refresh that cannot reach the server shows the failure instead of the list',
-      setUp: () => repository = InMemoryLessonRepository([first])
-        ..fail = true
-        ..failure = RepositoryFailure.unreachable,
+      'a second action while the first one is saving is ignored',
       build: buildBloc,
-      seed: () => LessonQueueLoaded(rows, tab: QueueTab.pending, selectedId: first.id),
-      act: (bloc) => bloc.add(QueueRefreshed()),
-      expect: () => [const LessonQueueFailure(RepositoryFailure.unreachable)],
+      act: (bloc) async {
+        await open(bloc);
+        bloc
+          ..add(ConfirmPressed())
+          ..add(RejectPressed());
+      },
+      // Da je i odbijanje krenulo, pravilo bi ga odbilo i stigla bi poruka.
+      expect: () => everyElement(isNot(isA<LessonQueueLoaded>().having((state) => state.notice, 'notice', isNotNull))),
+      verify: (_) => expect(repository.lessons.firstWhere((lesson) => lesson.id == first.id).status, isA<Confirmed>()),
     );
 
     blocTest<LessonQueueBloc, LessonQueueState>(
-      'is ignored while the queue is loading',
-      setUp: () => repository = InMemoryLessonRepository([first]),
+      'a repository error during an action keeps the list and shows the failure',
       build: buildBloc,
-      seed: () => const LessonQueueLoading(),
-      act: (bloc) => bloc.add(QueueRefreshed()),
-      expect: () => <LessonQueueState>[],
+      act: (bloc) async {
+        await open(bloc);
+        repository.fail = true;
+        bloc.add(ConfirmPressed());
+      },
+      skip: 2,
+      expect: () => [loaded(lessons, selected: first.id, notice: const ActionFailed(RepositoryFailure.unavailable))],
     );
 
+    test('signing out while an action is saving does not break anything', () async {
+      repository.gate = Completer();
+      final bloc = buildBloc();
+      await open(bloc);
+      bloc.add(RejectPressed());
+      await pumpEventQueue();
+
+      final closing = bloc.close();
+      repository.gate!.complete();
+      await closing;
+      await pumpEventQueue();
+
+      expect(repository.lessons.firstWhere((lesson) => lesson.id == first.id).status, isA<Rejected>());
+    });
+
+    // Kasni klijent: učenik je povukao zahtev, a profesor još gleda staru listu u kojoj je zahtev na čekanju.
+    final withdrawn = first.copyWith(
+      status: Cancelled(by: student.id, at: now),
+    );
     blocTest<LessonQueueBloc, LessonQueueState>(
-      'after a failure loads normally, with a spinner',
-      setUp: () => repository = InMemoryLessonRepository([first]),
+      'a refused action shows the reason, then the new list without a spinner',
       build: buildBloc,
-      seed: () => const LessonQueueFailure(RepositoryFailure.unreachable),
-      act: (bloc) => bloc.add(QueueRefreshed()),
-      expect: () => [
-        const LessonQueueLoading(),
-        LessonQueueLoaded(
-          [QueueRow(lesson: first, actions: pendingActions)],
-          tab: QueueTab.pending,
-          selectedId: first.id,
-        ),
-      ],
+      act: (bloc) async {
+        await open(bloc);
+        await repository.save(withdrawn, from: const Pending());
+        bloc.add(ConfirmPressed());
+      },
+      skip: 2,
+      // Između ova dva stanja javi se i kraj osvežavanja, pa nisu odmah jedno za drugim.
+      expect: () => containsAllInOrder([
+        loaded(lessons, selected: first.id, notice: const ActionRejected(LessonChanged())),
+        // Povučen zahtev je sad u arhivi, pa izbor prelazi na red koji je na njegovom mestu.
+        loaded([held, withdrawn, second, confirmed], selected: second.id),
+      ]),
     );
   });
 }

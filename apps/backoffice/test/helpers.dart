@@ -36,8 +36,10 @@ BackofficeDependencies fakeDependencies({
 }) {
   final now = DateTime.now();
   final fails = failSwitch ?? FailSwitch();
+  final repository = lessons ?? FakeLessonRepository(demoLessons(now), fails, delay: Duration.zero);
   return BackofficeDependencies(
-    lessons: lessons ?? FakeLessonRepository(demoLessons(now), fails, delay: Duration.zero),
+    lessons: repository,
+    feed: OnlineLessonFeed(repository, const SystemClock()),
     verifications: verifications ?? FakeVerificationRepository(demoProfessors(now), fails, delay: Duration.zero),
     sessions: sessions ?? FakeSessionRepository(FailSwitch(), signedIn: signedIn, delay: Duration.zero),
     failSwitch: fails,

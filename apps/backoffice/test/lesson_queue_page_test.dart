@@ -6,7 +6,6 @@ import 'package:backoffice/lessons/lesson_detail.dart';
 import 'package:backoffice/lessons/lesson_queue_page.dart';
 import 'package:backoffice/lessons/queue_table.dart';
 import 'package:backoffice/text/domain_errors.dart';
-import 'package:backoffice/text/failures.dart';
 import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
@@ -175,11 +174,12 @@ void main() {
 
     // Osvežavanje je stiglo do repozitorijuma (potrošilo je grešku), a tabela je ostala.
     expect(failSwitch.failNext, isFalse);
-    expect(find.text(unavailable), findsOneWidget);
+    expect(queueState(tester).refreshFailure, RepositoryFailure.unavailable);
     expect(inTable('Ana Marković'), findsOneWidget);
   });
 
-  testWidgets('Osveži with the server stopped shows Nema veze sa serverom, and Pokušaj ponovo brings the table back', (
+  // U KT2 je ovde umesto tabele bio ekran sa greškom. Sada lista ostaje, i kad server ne radi.
+  testWidgets('Osveži with the server stopped keeps the table, and the next refresh clears the failure', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -190,13 +190,26 @@ void main() {
 
     await tapAndSettle(tester, find.byTooltip('Osveži'));
 
-    expect(find.text('Časovi nisu učitani.'), findsOneWidget);
-    expect(find.text(RepositoryFailure.unreachable.message), findsOneWidget);
-    expect(find.byType(QueueTable), findsNothing);
-
-    await tapAndSettle(tester, find.text('Pokušaj ponovo'));
-
+    expect(find.text('Časovi nisu učitani.'), findsNothing);
     expect(inTable('Ana Marković'), findsOneWidget);
+    expect(queueState(tester).refreshFailure, RepositoryFailure.unreachable);
+
+    await tapAndSettle(tester, find.byTooltip('Osveži'));
+
+    expect(queueState(tester).refreshFailure, isNull);
+  });
+
+  testWidgets('the app refreshes by itself every 15 seconds', (tester) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    failSwitch.failNext = true;
+
+    await tester.pump(syncEvery - const Duration(seconds: 1));
+    expect(failSwitch.failNext, isTrue);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(failSwitch.failNext, isFalse);
   });
 
   testWidgets('Ctrl+R and Cmd+R refresh like the button', (tester) async {
