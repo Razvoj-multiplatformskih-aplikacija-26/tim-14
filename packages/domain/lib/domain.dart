@@ -6,6 +6,7 @@ export 'src/catalog/level.dart';
 export 'src/catalog/subject.dart';
 export 'src/errors.dart';
 export 'src/identifiers.dart';
+export 'src/lesson/action_time.dart';
 export 'src/lesson/lesson.dart';
 export 'src/lesson/lesson_note.dart';
 export 'src/lesson/lesson_status.dart';

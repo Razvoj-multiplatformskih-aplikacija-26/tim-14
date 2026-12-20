@@ -130,13 +130,33 @@ final class NewLessonDto {
 
 /// `POST /lessons/{id}/held`, with an optional note.
 final class HeldDto {
-  const HeldDto({this.note});
+  const HeldDto({this.note, this.recordedAt});
 
   final String? note;
 
-  Map<String, Object?> toJson() => {'note': ?note};
+  /// When the professor pressed the button. Without it the server uses its own clock.
+  final DateTime? recordedAt;
 
-  factory HeldDto.fromJson(Map<String, Object?> json) => HeldDto(note: jsonOptionalString(json, 'note'));
+  Map<String, Object?> toJson() => {
+    'note': ?note,
+    if (recordedAt case final recordedAt?) 'recordedAt': instantToJson(recordedAt),
+  };
+
+  factory HeldDto.fromJson(Map<String, Object?> json) =>
+      HeldDto(note: jsonOptionalString(json, 'note'), recordedAt: jsonOptionalInstant(json, 'recordedAt'));
+}
+
+/// `POST /lessons/{id}/no-show` and `POST /lessons/{id}/rejection`. The body is optional.
+final class RecordedDto {
+  const RecordedDto({this.recordedAt});
+
+  /// When the professor pressed the button. Without it the server uses its own clock.
+  final DateTime? recordedAt;
+
+  Map<String, Object?> toJson() => {if (recordedAt case final recordedAt?) 'recordedAt': instantToJson(recordedAt)};
+
+  factory RecordedDto.fromJson(Map<String, Object?> json) =>
+      RecordedDto(recordedAt: jsonOptionalInstant(json, 'recordedAt'));
 }
 
 /// The answer to `POST /lessons/{id}/confirmation`: the confirmed lesson and the requests for the same slot that

@@ -33,6 +33,7 @@ abstract final class ErrorCodes {
   static const invalidCredentials = 'invalid-credentials';
   static const payloadTooLarge = 'payload-too-large';
   static const unsupportedMediaType = 'unsupported-media-type';
+  static const idempotencyKeyReused = 'idempotency-key-reused';
   static const serverError = 'server-error';
   static const serviceUnavailable = 'service-unavailable';
 }
