@@ -6,9 +6,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 // Ovo je adapter za port TokenStore iz api_client: ApiClient zna samo za port, ne i za Keychain.
 // Na webu se ne koristi: tamo sesiju nosi HttpOnly kolačić koji skripta ne može da pročita.
 final class SecureTokenStore implements TokenStore {
-  const SecureTokenStore();
+  const SecureTokenStore(this._key);
 
-  static const _key = 'session-token';
+  // Pod kojim imenom token stoji u sefu. Dva „računara“ na istoj mašini imaju svako svoje.
+  final String _key;
 
   // Stari Keychain na macOS-u radi i bez profila za potpisivanje aplikacije, pa radi i u debug buildu.
   static const _storage = FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false));

@@ -33,7 +33,9 @@ void main() {
     test('a request the student withdrew in the meantime is not confirmed', () async {
       // Profesor ima staru kopiju (na čekanju), a učenik je zahtev već povukao.
       final stale = lessonAt(inTwoDays, id: 'ana');
-      final withdrawn = stale.copyWith(status: Cancelled(by: student.id, at: now));
+      final withdrawn = stale.copyWith(
+        status: Cancelled(by: student.id, at: now),
+      );
       final repository = InMemoryLessonRepository([withdrawn]);
       final confirm = ConfirmLesson(repository, FixedClock(now), professor);
 
