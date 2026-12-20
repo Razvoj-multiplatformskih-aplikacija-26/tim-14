@@ -109,3 +109,14 @@ final class NoShow extends LessonStatus {
   @override
   String toString() => 'NoShow(at $at)';
 }
+
+// Ista namera: traži se ono što već važi, pa nije sukob.
+// Druga beleška jeste sukob, da nijedna ne nestane bez traga.
+bool sameIntent(LessonStatus current, LessonStatus intended) {
+  if (current is Held && intended is Held) {
+    return intended.note == null || intended.note == current.note;
+  }
+  if (current is NoShow && intended is NoShow) return true;
+  if (current is Rejected && intended is Rejected) return true;
+  return false;
+}

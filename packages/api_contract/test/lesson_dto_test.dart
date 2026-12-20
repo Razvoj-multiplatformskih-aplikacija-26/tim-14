@@ -127,4 +127,17 @@ void main() {
     expect(HeldDto.fromJson(const {}).note, isNull);
     expect(HeldDto.fromJson(const HeldDto(note: 'Odlično.').toJson()).note, 'Odlično.');
   });
+
+  test('held may carry the time when the button was pressed', () {
+    final json = HeldDto(note: 'Odlično.', recordedAt: at).toJson();
+
+    expect(json, {'note': 'Odlično.', 'recordedAt': '2026-11-15T09:00:00.000Z'});
+    expect(HeldDto.fromJson(json).recordedAt, at);
+  });
+
+  test('a no-show or a rejection may come with or without the time', () {
+    expect(const RecordedDto().toJson(), isEmpty);
+    expect(RecordedDto.fromJson(const {}).recordedAt, isNull);
+    expect(RecordedDto.fromJson(RecordedDto(recordedAt: at).toJson()).recordedAt, at);
+  });
 }

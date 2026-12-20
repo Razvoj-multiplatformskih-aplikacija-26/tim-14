@@ -52,6 +52,15 @@ abstract final class ApiQuery {
   static const slot = 'slot';
 }
 
+/// Headers of a change sent from the offline queue.
+abstract final class ApiHeaders {
+  /// Made by the client once per change and sent with every attempt, so the server can recognise a repeat.
+  static const idempotencyKey = 'Idempotency-Key';
+
+  /// `true` on an answer the server had already saved for the same key.
+  static const idempotentReplayed = 'Idempotent-Replayed';
+}
+
 /// The browser keeps the session in this HttpOnly cookie; the phone and the desktop send a Bearer token instead.
 abstract final class ApiCookies {
   static const session = 'casovi_session';
