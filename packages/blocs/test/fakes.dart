@@ -158,9 +158,11 @@ final class FakeLessonFeed implements LessonFeed {
   // Ako je postavljen, refresh čeka dok ga test ne pusti.
   Completer<void>? gate;
   int refreshCalls = 0;
+  final dismissed = <String>[];
 
   // Kao promena u lokalnoj bazi.
-  void deliver(List<Lesson> lessons) => _snapshots.add(LessonSnapshot(lessons, refreshedAt: now));
+  void deliver(List<Lesson> lessons, {Set<LessonId> waiting = const {}, List<RefusedChange> refusals = const []}) =>
+      _snapshots.add(LessonSnapshot(lessons, refreshedAt: now, waiting: waiting, refusals: refusals));
 
   void deliverNothing() => _snapshots.add(null);
 
@@ -175,7 +177,7 @@ final class FakeLessonFeed implements LessonFeed {
   }
 
   @override
-  Future<void> dismissRefusal(String key) async {}
+  Future<void> dismissRefusal(String key) async => dismissed.add(key);
 }
 
 final class InMemoryVerificationRepository implements VerificationRepository {

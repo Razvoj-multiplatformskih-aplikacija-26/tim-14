@@ -64,6 +64,25 @@ void main() {
       'Čas je u međuvremenu promenjen. Lista je osvežena.',
     );
     expect(const LessonChanged().message, 'Čas je u međuvremenu promenjen. Lista je osvežena.');
+
+    // Drugi računar je bio brži.
+    final held = Held(at: at);
+    final noShow = NoShow(at: at);
+    final heldWithNote = Held(at: at, note: LessonNote.parse('Razlomci').valueOrNull);
+    expect(InvalidTransition(from: held, to: noShow).message, 'Čas je u međuvremenu označen kao održan.');
+    expect(InvalidTransition(from: held, to: held).message, 'Čas je u međuvremenu označen kao održan.');
+    expect(
+      InvalidTransition(from: held, to: heldWithNote).message,
+      'Čas je u međuvremenu označen kao održan, ali bez ove beleške.',
+    );
+    expect(InvalidTransition(from: noShow, to: held).message, 'Čas je u međuvremenu označen kao neodržan.');
+    expect(
+      InvalidTransition(
+        from: Confirmed(at: at),
+        to: Rejected(cause: RejectionCause.byProfessor, at: at),
+      ).message,
+      'Zahtev je u međuvremenu potvrđen.',
+    );
     expect(
       InvalidVerificationTransition(
         from: Verified(by: const UserId('drugi-admin'), at: at),

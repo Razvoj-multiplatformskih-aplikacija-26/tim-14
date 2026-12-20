@@ -41,3 +41,10 @@ class RejectPressed extends LessonQueueEvent {}
 class HeldPressed extends LessonQueueEvent {}
 
 class NoShowPressed extends LessonQueueEvent {}
+
+// Profesor je pročitao zašto je izmena odbijena i kliknuo „U redu“.
+class RefusalDismissed extends LessonQueueEvent {
+  RefusalDismissed(this.key);
+
+  final String key;
+}

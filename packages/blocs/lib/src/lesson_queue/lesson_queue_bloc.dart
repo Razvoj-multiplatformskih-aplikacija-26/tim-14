@@ -22,6 +22,7 @@ class LessonQueueBloc extends Bloc<LessonQueueEvent, LessonQueueState> {
     on<RejectPressed>(_onRejectPressed);
     on<HeldPressed>(_onHeldPressed);
     on<NoShowPressed>(_onNoShowPressed);
+    on<RefusalDismissed>(_onRefusalDismissed);
   }
 
   final LessonFeed _feed;
@@ -103,6 +104,10 @@ class LessonQueueBloc extends Bloc<LessonQueueEvent, LessonQueueState> {
     emit(const LessonQueueLoading());
     add(QueueRefreshed());
   }
+
+  // Stanje se ovde ne menja: feed posle brisanja pošalje novu listu, bez te poruke.
+  Future<void> _onRefusalDismissed(RefusalDismissed event, Emitter<LessonQueueState> emit) =>
+      _feed.dismissRefusal(event.key);
 
   // ----- Izbor -----
 

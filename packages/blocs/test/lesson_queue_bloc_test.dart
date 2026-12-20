@@ -460,4 +460,57 @@ void main() {
       ]),
     );
   });
+
+  group('changes that wait or were refused', () {
+    LessonQueueLoaded stateOf(LessonQueueBloc bloc) => bloc.state as LessonQueueLoaded;
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'only the lesson whose change is not on the server yet is waiting',
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver(lessons, waiting: {held.id});
+      },
+      verify: (bloc) => expect(stateOf(bloc).rows.where((row) => row.waiting).map((row) => row.lesson), [held]),
+    );
+
+    // Isti časovi, samo je izmena stigla na server. Da su stanja jednaka, natpis bi ostao na ekranu.
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'a row stops waiting once its change is sent',
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed
+          ..deliver(lessons, waiting: {held.id})
+          ..deliver(lessons);
+      },
+      verify: (bloc) => expect(stateOf(bloc).rows.where((row) => row.waiting), isEmpty),
+    );
+
+    final refusal = RefusedChange(
+      key: 'key-1',
+      lessonId: confirmed.id,
+      intended: Held(at: now),
+      reason: const LessonChanged(),
+    );
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'U redu tells the feed which refusal was read, and it leaves the screen with the next snapshot',
+      build: buildBlocWithFakeFeed,
+      act: (bloc) async {
+        await open(bloc);
+        feed.deliver(lessons, refusals: [refusal]);
+        await pumpEventQueue();
+        expect(stateOf(bloc).snapshot.refusals, [refusal]);
+
+        bloc.add(RefusalDismissed('key-1'));
+        await pumpEventQueue();
+        feed.deliver(lessons);
+      },
+      verify: (bloc) {
+        expect(feed.dismissed, ['key-1']);
+        expect(stateOf(bloc).snapshot.refusals, isEmpty);
+      },
+    );
+  });
 }

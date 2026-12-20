@@ -14,6 +14,7 @@ import 'lesson_detail.dart';
 import 'queue_list.dart';
 import 'queue_table.dart';
 import 'queue_tabs.dart';
+import 'refusal_list.dart';
 
 // Ekran samo crta stanje Bloca i šalje mu događaje. Nijedno pravilo nije ovde.
 class LessonQueuePage extends StatefulWidget {
@@ -46,7 +47,15 @@ class _LessonQueuePageState extends State<LessonQueuePage> {
         builder: (context, state) => switch (state) {
           LessonQueueInitial() || LessonQueueLoading() => const Center(child: CircularProgressIndicator()),
           final LessonQueueFailure failed => _FailureView(failure: failed.failure),
-          final LessonQueueLoaded loaded => loaded.rows.isEmpty ? const _EmptyView() : _LoadedView(state: loaded),
+          // Odbijene izmene su iznad svega, pa se vide u svakom tabu, i kad je lista prazna.
+          final LessonQueueLoaded loaded => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.px16,
+            children: [
+              if (loaded.snapshot.refusals.isNotEmpty) RefusalList(state: loaded),
+              Expanded(child: loaded.rows.isEmpty ? const _EmptyView() : _LoadedView(state: loaded)),
+            ],
+          ),
         },
       ),
     );

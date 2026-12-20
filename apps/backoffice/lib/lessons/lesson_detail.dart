@@ -7,6 +7,7 @@ import '../data/demo_data.dart';
 import '../text/dates.dart';
 import '../widgets/detail_section.dart';
 import 'timeline.dart';
+import 'waiting_badge.dart';
 
 // Figma: kartica desno u „Poruke · split“. Pokazuje izabrani red: poruku, tok i dugmad.
 class LessonDetail extends StatelessWidget {
@@ -99,6 +100,7 @@ class _Content extends StatelessWidget {
             ),
           ],
         ),
+        if (row.waiting) const _WaitingNote(),
         DecoratedBox(
           decoration: BoxDecoration(
             color: AppExtraColors.of(context).muted,
@@ -115,6 +117,25 @@ class _Content extends StatelessWidget {
             spacing: AppSpacing.px8,
             children: [for (final step in timelineOf(lesson)) _TimelineLine(step: step)],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WaitingNote extends StatelessWidget {
+  const _WaitingNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.px8,
+      children: [
+        const WaitingBadge(),
+        Text(
+          'Sačuvano na ovom računaru. Šalje se serveru čim se veza vrati.',
+          style: AppTextStyles.bodySm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
     );

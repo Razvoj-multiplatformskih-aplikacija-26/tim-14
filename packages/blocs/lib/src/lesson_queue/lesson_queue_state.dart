@@ -11,9 +11,12 @@ enum QueueAction { confirm, reject, held, noShow }
 
 // Jedan red u redu zahteva.
 class QueueRow extends Equatable {
-  const QueueRow(this.lesson);
+  const QueueRow(this.lesson, {this.waiting = false});
 
   final Lesson lesson;
+
+  // Izmena ovog časa je sačuvana na ovom računaru, a server za nju još ne zna.
+  final bool waiting;
 
   // Dugmad koja red nudi. Zavise samo od statusa: da li je čas već počeo proverava domen tek kad se dugme pritisne.
   List<QueueAction> get actions => switch (lesson.status) {
@@ -30,7 +33,7 @@ class QueueRow extends Equatable {
   };
 
   @override
-  List<Object?> get props => [lesson];
+  List<Object?> get props => [lesson, waiting];
 }
 
 sealed class LessonQueueState extends Equatable {
@@ -75,7 +78,9 @@ class LessonQueueLoaded extends LessonQueueState {
   // Ishod poslednje akcije koji ekran prikaže kao SnackBar: odbijeno pravilo ili greška veze.
   final ActionNotice? notice;
 
-  List<QueueRow> get rows => [for (final lesson in snapshot.lessons) QueueRow(lesson)];
+  List<QueueRow> get rows => [
+    for (final lesson in snapshot.lessons) QueueRow(lesson, waiting: snapshot.waiting.contains(lesson.id)),
+  ];
 
   List<QueueRow> get visibleRows => rows.where((row) => row.tab == tab).toList();
 

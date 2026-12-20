@@ -28,6 +28,12 @@ extension DomainErrorText on DomainError {
     CancellationTooLate(:final notice) => 'Čas može da se otkaže najkasnije ${notice.inHours} sata pre početka.',
     InvalidTransition(from: Cancelled(), to: Confirmed() || Rejected()) => 'Učenik je u međuvremenu povukao zahtev.',
     InvalidTransition(from: Cancelled()) => 'Učenik je u međuvremenu otkazao čas.',
+    // Isti čas je promenjen na drugom računaru, pre nego što je ova izmena stigla na server.
+    InvalidTransition(from: Held(), to: Held(note: LessonNote())) =>
+      'Čas je u međuvremenu označen kao održan, ali bez ove beleške.',
+    InvalidTransition(from: Held()) => 'Čas je u međuvremenu označen kao održan.',
+    InvalidTransition(from: NoShow()) => 'Čas je u međuvremenu označen kao neodržan.',
+    InvalidTransition(from: Confirmed(), to: Rejected()) => 'Zahtev je u međuvremenu potvrđen.',
     // Dugmad zavise od statusa, pa ostali prelazi stižu samo kad je lista zastarela.
     InvalidTransition() => 'Čas je u međuvremenu promenjen. Lista je osvežena.',
     LessonNotHeld() => 'Recenzija može da se napiše tek posle održanog časa.',

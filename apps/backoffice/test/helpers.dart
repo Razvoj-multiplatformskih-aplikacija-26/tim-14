@@ -31,6 +31,7 @@ BackofficeDependencies fakeDependencies({
   User? signedIn = milica,
   FailSwitch? failSwitch,
   LessonRepository? lessons,
+  LessonFeed? feed,
   VerificationRepository? verifications,
   FakeSessionRepository? sessions,
 }) {
@@ -39,7 +40,7 @@ BackofficeDependencies fakeDependencies({
   final repository = lessons ?? FakeLessonRepository(demoLessons(now), fails, delay: Duration.zero);
   return BackofficeDependencies(
     lessons: repository,
-    feed: OnlineLessonFeed(repository, const SystemClock()),
+    feed: feed ?? OnlineLessonFeed(repository, const SystemClock()),
     verifications: verifications ?? FakeVerificationRepository(demoProfessors(now), fails, delay: Duration.zero),
     sessions: sessions ?? FakeSessionRepository(FailSwitch(), signedIn: signedIn, delay: Duration.zero),
     failSwitch: fails,
