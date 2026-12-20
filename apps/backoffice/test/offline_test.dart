@@ -1,10 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:api_mapping/api_mapping.dart';
 import 'package:backoffice/data/demo_data.dart';
-import 'package:backoffice/data/fail_switch.dart';
-import 'package:backoffice/data/fake_lesson_repository.dart';
 import 'package:backoffice/data/local/local_database.dart';
 import 'package:backoffice/data/local_first_lessons.dart';
 import 'package:domain/domain.dart';
@@ -12,6 +11,8 @@ import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:use_cases/use_cases.dart';
+
+import 'fake_server.dart';
 
 void main() {
   // Jedan test namerno otvara drugu bazu, u svom fajlu, pa upozorenje drifta ovde ne važi.
@@ -23,15 +24,31 @@ void main() {
   final note = LessonNote.parse('Razlomci').valueOrNull!;
 
   late LocalDatabase db;
-  late FakeLessonRepository server;
+  late FakeServer server;
   late LocalFirstLessons lessons;
 
   setUp(() {
     db = LocalDatabase(NativeDatabase.memory());
-    server = FakeLessonRepository([confirmed, pending], FailSwitch(), delay: Duration.zero);
-    lessons = LocalFirstLessons(db, server);
+    server = FakeServer([confirmed, pending]);
+    lessons = LocalFirstLessons(db, server, server, const SystemClock());
   });
   tearDown(() => db.close());
+
+  // Dugmad „Označi kao održan“ i „Nije održan“, kroz iste use case-ove kao u KT2.
+  Future<void> pressHeld(LocalFirstLessons lessons) =>
+      RecordHeld(lessons, const SystemClock(), milica)(confirmed, note: note);
+  Future<void> pressNoShow(LocalFirstLessons lessons) => RecordNoShow(lessons, const SystemClock(), milica)(confirmed);
+
+  // Šta ekran upravo prikazuje.
+  Future<LessonSnapshot> screenOf(LocalFirstLessons lessons) async => (await lessons.watch(milica.id).first)!;
+  Lesson lessonIn(LessonSnapshot snapshot, LessonId id) => snapshot.lessons.firstWhere((lesson) => lesson.id == id);
+
+  Future<void> signIn(String id) =>
+      db.into(db.signedInUsers).insert(SignedInUsersCompanion.insert(id: id, contract: '{}'));
+
+  // Osvežavanje koje ne uspe, jer server ne odgovara.
+  Future<void> refreshFails(LocalFirstLessons lessons) =>
+      expectLater(lessons.refresh(milica.id), throwsA(isA<RepositoryException>()));
 
   // Milica je prijavljena, a lista je već jednom preuzeta.
   Future<void> downloaded(LocalDatabase db, List<Lesson> lessons) async {
@@ -78,7 +95,8 @@ void main() {
     expect(change.status, contains('Razlomci'));
     expect(change.problem, isNull);
 
-    expect((await server.find(confirmed.id))!.status, isA<Confirmed>());
+    expect(server.receivedKeys, isEmpty);
+    expect(server.lessonWith(confirmed.id).status, isA<Confirmed>());
   });
 
   test('every change gets its own key', () async {
@@ -100,12 +118,12 @@ void main() {
 
     final before = LocalDatabase(NativeDatabase(file));
     await downloaded(before, [confirmed]);
-    await RecordHeld(LocalFirstLessons(before, server), const SystemClock(), milica)(confirmed, note: note);
+    await pressHeld(LocalFirstLessons(before, server, server, const SystemClock()));
     await before.close();
 
     final after = LocalDatabase(NativeDatabase(file));
     addTearDown(after.close);
-    final snapshot = (await LocalFirstLessons(after, server).watch(milica.id).first)!;
+    final snapshot = await screenOf(LocalFirstLessons(after, server, server, const SystemClock()));
 
     expect(snapshot.lessons.single.status, isA<Held>());
     expect(snapshot.waiting, {confirmed.id});
@@ -116,5 +134,185 @@ void main() {
 
     expect(await db.select(db.queuedChanges).get(), isEmpty);
     expect(await db.select(db.storedLessons).get(), isEmpty);
+  });
+
+  group('refresh', () {
+    test('without the server, the old list and the old time stay', () async {
+      await downloaded(db, [confirmed]);
+      server.failure = RepositoryFailure.unreachable;
+
+      await refreshFails(lessons);
+
+      final screen = await screenOf(lessons);
+      expect(screen.lessons, [confirmed]);
+      expect(screen.refreshedAt, now);
+    });
+
+    test('the new list replaces the old one', () async {
+      final removed = demoLessons(now).firstWhere((lesson) => lesson.id == const LessonId('c-09'));
+      await downloaded(db, [removed]);
+
+      await lessons.refresh(milica.id);
+
+      final screen = await screenOf(lessons);
+      expect(screen.lessons, [confirmed, pending]);
+      expect(screen.refreshedAt.isAfter(now), isTrue);
+    });
+
+    test('a change made offline is sent once, when the server is back', () async {
+      await downloaded(db, [confirmed]);
+      server.failure = RepositoryFailure.unreachable;
+      await pressHeld(lessons);
+      await refreshFails(lessons);
+      expect((await screenOf(lessons)).waiting, {confirmed.id});
+
+      server.failure = null;
+      await lessons.refresh(milica.id);
+      await lessons.refresh(milica.id);
+
+      expect(server.receivedKeys, hasLength(1));
+      expect((server.lessonWith(confirmed.id).status as Held).note, note);
+      final screen = await screenOf(lessons);
+      expect(screen.waiting, isEmpty);
+      expect(lessonIn(screen, confirmed.id).status, isA<Held>());
+    });
+
+    test('when the answer is lost, it is sent again with the same key and done only once', () async {
+      await downloaded(db, [confirmed]);
+      await pressHeld(lessons);
+
+      server.loseNextAnswer = true;
+      await lessons.refresh(milica.id);
+      expect((await screenOf(lessons)).waiting, {confirmed.id});
+      await lessons.refresh(milica.id);
+
+      expect(server.receivedKeys, hasLength(2));
+      expect(server.receivedKeys.first, server.receivedKeys.last);
+      expect(server.changesMade, 1);
+      expect((await screenOf(lessons)).waiting, isEmpty);
+    });
+
+    test('a download does not overwrite a lesson whose change still waits', () async {
+      await downloaded(db, [confirmed]);
+      await pressHeld(lessons);
+
+      server.sendFailure = RepositoryFailure.serverError;
+      await lessons.refresh(milica.id);
+
+      expect(server.lessonWith(confirmed.id).status, isA<Confirmed>());
+      final screen = await screenOf(lessons);
+      expect(lessonIn(screen, confirmed.id).status, isA<Held>());
+      expect(screen.lessons, hasLength(2));
+    });
+
+    test('two refreshes at the same time send the change once', () async {
+      await downloaded(db, [confirmed]);
+      await pressHeld(lessons);
+
+      await Future.wait([lessons.refresh(milica.id), lessons.refresh(milica.id)]);
+
+      expect(server.receivedKeys, hasLength(1));
+    });
+  });
+
+  group('two computers', () {
+    late LocalDatabase otherDb;
+    late LocalFirstLessons otherComputer;
+
+    setUp(() async {
+      otherDb = LocalDatabase(NativeDatabase.memory());
+      otherComputer = LocalFirstLessons(otherDb, server, server, const SystemClock());
+      await downloaded(db, [confirmed]);
+      await downloaded(otherDb, [confirmed]);
+    });
+    tearDown(() => otherDb.close());
+
+    test('another outcome is refused: the server version comes back, with the reason and the note', () async {
+      await pressNoShow(otherComputer);
+      await pressHeld(lessons);
+      await otherComputer.refresh(milica.id);
+
+      await lessons.refresh(milica.id);
+      await lessons.refresh(milica.id);
+
+      final screen = await screenOf(lessons);
+      expect(lessonIn(screen, confirmed.id).status, isA<NoShow>());
+      expect(screen.waiting, isEmpty);
+      final refusal = screen.refusals.single;
+      expect(refusal.lessonId, confirmed.id);
+      expect((refusal.intended as Held).note, note);
+      expect((refusal.reason! as InvalidTransition).from, isA<NoShow>());
+      // Jednom sa svakog računara: odbijena izmena se ne šalje ponovo.
+      expect(server.receivedKeys, hasLength(2));
+
+      await lessons.dismissRefusal(refusal.key);
+      expect((await screenOf(lessons)).refusals, isEmpty);
+    });
+
+    test('the same outcome is not a refusal', () async {
+      await pressHeld(otherComputer);
+      await pressHeld(lessons);
+
+      await otherComputer.refresh(milica.id);
+      await lessons.refresh(milica.id);
+
+      expect(server.changesMade, 1);
+      final screen = await screenOf(lessons);
+      expect(screen.refusals, isEmpty);
+      expect(screen.waiting, isEmpty);
+    });
+  });
+
+  group('signing out', () {
+    test("another user never sends Milica's change, and it goes out when she is back", () async {
+      await downloaded(db, [confirmed]);
+      await pressHeld(lessons);
+      await db.clearSession();
+
+      await signIn('jelena');
+      await lessons.refresh(const UserId('jelena'));
+      expect(server.receivedKeys, isEmpty);
+
+      await db.clearSession();
+      await signIn(milica.id.value);
+      await lessons.refresh(milica.id);
+      expect(server.receivedKeys, hasLength(1));
+    });
+
+    test('signing out in the middle of sending stops the rest of the queue', () async {
+      await downloaded(db, [confirmed, pending]);
+      await pressHeld(lessons);
+      await RejectLesson(lessons, const SystemClock(), milica)(pending);
+      server.afterSend = db.clearSession;
+
+      await lessons.refresh(milica.id);
+
+      expect(server.receivedKeys, hasLength(1));
+      expect((await db.select(db.queuedChanges).getSingle()).lessonId, pending.id.value);
+    });
+
+    test('an expired login keeps the change in the queue', () async {
+      await downloaded(db, [confirmed]);
+      await pressHeld(lessons);
+      server.failure = RepositoryFailure.sessionExpired;
+
+      await refreshFails(lessons);
+
+      final change = await db.select(db.queuedChanges).getSingle();
+      expect(change.problem, isNull);
+    });
+
+    test('a list that arrives after signing out is not stored', () async {
+      await downloaded(db, [confirmed]);
+      final answer = Completer<void>();
+      server.downloadWaitsFor = answer.future;
+
+      final refreshing = lessons.refresh(milica.id);
+      await db.clearSession();
+      answer.complete();
+      await refreshing;
+
+      expect(await db.select(db.storedLessons).get(), isEmpty);
+    });
   });
 }
