@@ -342,7 +342,7 @@ void main() {
 
     bloc
       ..add(TabChanged(QueueTab.confirmed))
-      ..add(HeldPressed());
+      ..add(HeldPressed(confirmed.id, note: note));
     final changed = await stateWhere((state) => state.snapshot.waiting.isNotEmpty);
     expect(changed.rows.single.tab, QueueTab.held);
 
@@ -350,6 +350,6 @@ void main() {
     bloc.add(QueueRefreshed());
     final sent = await stateWhere((state) => state.snapshot.waiting.isEmpty && state.refreshFailure == null);
     expect(sent.rows.map((row) => row.lesson.id), contains(confirmed.id));
-    expect(server.lessonWith(confirmed.id).status, isA<Held>());
+    expect((server.lessonWith(confirmed.id).status as Held).note, note);
   });
 }

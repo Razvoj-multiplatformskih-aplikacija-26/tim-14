@@ -10,6 +10,7 @@ import '../text/failures.dart';
 import '../widgets/centered_message.dart';
 import '../widgets/page_header.dart';
 import 'connection_line.dart';
+import 'held_dialog.dart';
 import 'lesson_detail.dart';
 import 'queue_list.dart';
 import 'queue_table.dart';
@@ -124,7 +125,8 @@ class _LoadedViewState extends State<_LoadedView> {
         // Bez ponavljanja: držanje tastera ne pokrene akciju i na sledećem redu koji Bloc izabere.
         const SingleActivator(LogicalKeyboardKey.keyP, includeRepeats: false): () => bloc.add(ConfirmPressed()),
         const SingleActivator(LogicalKeyboardKey.keyO, includeRepeats: false): () => bloc.add(RejectPressed()),
-        const SingleActivator(LogicalKeyboardKey.keyH, includeRepeats: false): () => bloc.add(HeldPressed()),
+        // Dijalog je posebna ruta, nije ispod ovih prečica. Zato slova koja se kucaju u belešku ne stižu ovde.
+        const SingleActivator(LogicalKeyboardKey.keyH, includeRepeats: false): () => markHeld(context),
         const SingleActivator(LogicalKeyboardKey.keyN, includeRepeats: false): () => bloc.add(NoShowPressed()),
       },
       // Enter i Esc nisu u prečicama gore, jer bi ih uzele i kad je fokus na tabu ili dugmetu.

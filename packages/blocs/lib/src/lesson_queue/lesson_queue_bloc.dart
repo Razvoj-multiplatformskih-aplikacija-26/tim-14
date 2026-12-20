@@ -162,8 +162,16 @@ class LessonQueueBloc extends Bloc<LessonQueueEvent, LessonQueueState> {
   Future<void> _onRejectPressed(RejectPressed event, Emitter<LessonQueueState> emit) =>
       _act(QueueAction.reject, emit, _reject.call);
 
-  Future<void> _onHeldPressed(HeldPressed event, Emitter<LessonQueueState> emit) =>
-      _act(QueueAction.held, emit, _held.call);
+  // Dok je profesor kucao belešku, osvežavanje je možda pomerilo izbor, jer je čas na primer otkazan.
+  // Beleška ne sme da završi na drugom času, pa tada ništa ne čuvamo, nego kažemo zašto.
+  Future<void> _onHeldPressed(HeldPressed event, Emitter<LessonQueueState> emit) async {
+    final current = state;
+    if (current is LessonQueueLoaded && current.selectedId != event.lessonId) {
+      _showNotice(const ActionRejected(LessonChanged()), emit);
+      return;
+    }
+    await _act(QueueAction.held, emit, (lesson) => _held(lesson, note: event.note));
+  }
 
   Future<void> _onNoShowPressed(NoShowPressed event, Emitter<LessonQueueState> emit) =>
       _act(QueueAction.noShow, emit, _noShow.call);

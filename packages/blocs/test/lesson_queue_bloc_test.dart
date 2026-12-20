@@ -360,7 +360,7 @@ void main() {
         await open(bloc);
         bloc.add(TabChanged(QueueTab.confirmed));
         await pumpEventQueue();
-        bloc.add(HeldPressed());
+        bloc.add(HeldPressed(confirmed.id));
       },
       skip: 3,
       expect: () => [
@@ -385,7 +385,7 @@ void main() {
         selected: confirmed.id,
         notice: const ActionRejected(LessonNotStarted()),
       ),
-      act: (bloc) => bloc.add(HeldPressed()),
+      act: (bloc) => bloc.add(HeldPressed(confirmed.id)),
       expect: () => [
         loaded(lessons, tab: QueueTab.confirmed, selected: confirmed.id),
         loaded(
@@ -458,6 +458,65 @@ void main() {
         // Povučen zahtev je sad u arhivi, pa izbor prelazi na red koji je na njegovom mestu.
         loaded([held, withdrawn, second, confirmed], selected: second.id),
       ]),
+    );
+  });
+
+  group('a note for a held lesson', () {
+    // Dva časa koja su već počela, pa oba mogu da se označe kao održana.
+    final earlier = lessonAt(
+      now.subtract(const Duration(hours: 3)),
+      id: 'earlier',
+      status: Confirmed(at: now),
+    );
+    final later = lessonAt(
+      now.subtract(const Duration(hours: 1)),
+      id: 'later',
+      status: Confirmed(at: now),
+    );
+    final note = LessonNote.parse('Razlomci').valueOrNull!;
+
+    LessonStatus statusOf(Lesson lesson) => repository.lessons.firstWhere((other) => other.id == lesson.id).status;
+
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'is saved with the selected lesson',
+      setUp: () => repository = InMemoryLessonRepository([earlier, later]),
+      build: buildBloc,
+      act: (bloc) async {
+        await open(bloc);
+        bloc
+          ..add(TabChanged(QueueTab.confirmed))
+          ..add(HeldPressed(earlier.id, note: note));
+      },
+      verify: (_) {
+        expect(statusOf(earlier), Held(at: now, note: note));
+        expect(statusOf(later), isA<Confirmed>());
+      },
+    );
+
+    // Dijalog je otvoren za earlier, učenik ga u međuvremenu otkaže, pa osvežavanje izabere later.
+    blocTest<LessonQueueBloc, LessonQueueState>(
+      'does not land on another lesson when the selection moved meanwhile',
+      setUp: () => repository = InMemoryLessonRepository([earlier, later]),
+      build: buildBloc,
+      act: (bloc) async {
+        await open(bloc);
+        bloc.add(TabChanged(QueueTab.confirmed));
+        await pumpEventQueue();
+        final cancelled = earlier.copyWith(
+          status: Cancelled(by: student.id, at: now),
+        );
+        await repository.save(cancelled, from: earlier.status);
+        bloc.add(QueueRefreshed());
+        await pumpEventQueue();
+        expect((bloc.state as LessonQueueLoaded).selectedId, later.id);
+
+        bloc.add(HeldPressed(earlier.id, note: note));
+      },
+      verify: (bloc) {
+        expect(statusOf(earlier), isA<Cancelled>());
+        expect(statusOf(later), isA<Confirmed>());
+        expect((bloc.state as LessonQueueLoaded).notice, const ActionRejected(LessonChanged()));
+      },
     );
   });
 

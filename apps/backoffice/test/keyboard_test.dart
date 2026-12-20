@@ -104,12 +104,16 @@ void main() {
   });
 
   // Stefanov čas je počeo pre sat vremena, pa ishod može da se upiše.
-  testWidgets('H marks a lesson that has started as held', (tester) async {
+  testWidgets('H and then Enter mark a lesson that has started as held', (tester) async {
     await pumpApp(tester);
     await tapAndSettle(tester, find.text('Potvrđeni'));
     await tapAndSettle(tester, inTable('Stefan Popović'));
 
     await pressAndSettle(tester, LogicalKeyboardKey.keyH);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    // U pravoj aplikaciji Enter iz polja stiže kao ova akcija, a ne kao taster.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
 
     expect(inTable('Stefan Popović'), findsNothing);
     await tapAndSettle(tester, find.text('Održani'));
@@ -135,6 +139,8 @@ void main() {
 
     await pressAndSettle(tester, LogicalKeyboardKey.keyH);
 
+    // Dijalog se ne otvara, da profesor ne kuca belešku koja ne može da se sačuva.
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.text(const LessonNotStarted().message), findsOneWidget);
     expect(inTable('Ana Marković'), findsOneWidget);
   });

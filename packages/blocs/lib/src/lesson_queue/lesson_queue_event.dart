@@ -33,14 +33,22 @@ class SelectionMoved extends LessonQueueEvent {
   final int delta;
 }
 
-// Akcije nemaju čas, rade nad izabranim redom. Zato dugme i taster šalju isti događaj.
+// Ove akcije ne nose čas, rade nad izabranim redom. Zato dugme i taster šalju isti događaj.
 class ConfirmPressed extends LessonQueueEvent {}
 
 class RejectPressed extends LessonQueueEvent {}
 
-class HeldPressed extends LessonQueueEvent {}
-
 class NoShowPressed extends LessonQueueEvent {}
+
+// Održan nosi i čas, jer između pritiska na dugme i ovog događaja profesor kuca belešku, a izbor može da se pomeri.
+class HeldPressed extends LessonQueueEvent {
+  HeldPressed(this.lessonId, {this.note});
+
+  final LessonId lessonId;
+
+  // null: bez beleške.
+  final LessonNote? note;
+}
 
 // Profesor je pročitao zašto je izmena odbijena i kliknuo „U redu“.
 class RefusalDismissed extends LessonQueueEvent {

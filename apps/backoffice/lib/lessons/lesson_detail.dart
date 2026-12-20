@@ -1,4 +1,5 @@
 import 'package:blocs/blocs.dart';
+import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ui/ui.dart';
@@ -6,6 +7,7 @@ import 'package:ui/ui.dart';
 import '../data/demo_data.dart';
 import '../text/dates.dart';
 import '../widgets/detail_section.dart';
+import 'held_dialog.dart';
 import 'timeline.dart';
 import 'waiting_badge.dart';
 
@@ -72,6 +74,8 @@ class _Content extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final lesson = row.lesson;
+    final status = lesson.status;
+    final note = status is Held ? status.note : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.px24,
@@ -111,6 +115,11 @@ class _Content extends StatelessWidget {
             child: Text(lesson.message.text, style: AppTextStyles.bodyBase.copyWith(color: colors.onSurface)),
           ),
         ),
+        if (note != null && !note.isEmpty)
+          DetailSection(
+            title: 'BELEŠKA',
+            child: Text(note.text, style: AppTextStyles.bodyBase.copyWith(color: colors.onSurface)),
+          ),
         DetailSection(
           title: 'TOK',
           child: Column(
@@ -175,7 +184,7 @@ class _TimelineLine extends StatelessWidget {
   }
 }
 
-// Dugme samo šalje događaj. Koji čas menja, Bloc zna iz izabranog reda.
+// Dugme samo šalje događaj. Koji čas menja, Bloc zna iz izabranog reda. „Održan“ pre toga pita za belešku.
 class _ActionButton extends StatelessWidget {
   const _ActionButton({required this.action});
 
@@ -187,10 +196,7 @@ class _ActionButton extends StatelessWidget {
     return switch (action) {
       QueueAction.confirm => FilledButton(onPressed: () => bloc.add(ConfirmPressed()), child: const Text('Potvrdi')),
       QueueAction.reject => OutlinedButton(onPressed: () => bloc.add(RejectPressed()), child: const Text('Odbij')),
-      QueueAction.held => FilledButton(
-        onPressed: () => bloc.add(HeldPressed()),
-        child: const Text('Označi kao održan'),
-      ),
+      QueueAction.held => FilledButton(onPressed: () => markHeld(context), child: const Text('Označi kao održan')),
       QueueAction.noShow => FilledButton(
         style: AppButtonStyles.destructive,
         onPressed: () => bloc.add(NoShowPressed()),
