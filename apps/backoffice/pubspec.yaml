@@ -10,10 +10,15 @@ resolution: workspace
 dependencies:
   api_client:
     path: ../../packages/api_client
+  api_contract:
+    path: ../../packages/api_contract
+  api_mapping:
+    path: ../../packages/api_mapping
   blocs:
     path: ../../packages/blocs
   domain:
     path: ../../packages/domain
+  drift: 2.34.4
   flutter:
     sdk: flutter
   flutter_bloc: 9.1.1
@@ -25,6 +30,8 @@ dependencies:
     path: ../../packages/use_cases
 
 dev_dependencies:
+  build_runner: 2.15.1
+  drift_dev: 2.34.0
   flutter_lints: 6.0.0
   flutter_test:
     sdk: flutter
