@@ -35,7 +35,8 @@ final class BackofficeDependencies {
 
   // Demo bez servera i testovi ekrana. Sva tri lažna repozitorijuma dele isti FailSwitch.
   factory BackofficeDependencies.fake(DateTime now, {Duration delay = const Duration(milliseconds: 800)}) {
-    final failSwitch = FailSwitch();
+    // „Simuliraj grešku“ se ponaša kao ugašen server.
+    final failSwitch = FailSwitch()..failure = RepositoryFailure.unreachable;
     // Za prazan ekran na odbrani ovo se zameni sa const EmptyLessonRepository().
     final lessons = FakeLessonRepository(demoLessons(now), failSwitch, delay: delay);
     return BackofficeDependencies(

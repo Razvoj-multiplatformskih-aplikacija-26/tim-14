@@ -82,6 +82,14 @@ void main() {
     expect(QueueRow(held).actions, isEmpty);
   });
 
+  test('every state knows if the last refresh failed', () {
+    expect(const LessonQueueInitial().refreshFailed, isFalse);
+    expect(const LessonQueueLoading().refreshFailed, isFalse);
+    expect(const LessonQueueFailure(RepositoryFailure.unreachable).refreshFailed, isTrue);
+    expect(loaded(lessons).refreshFailed, isFalse);
+    expect(loaded(lessons, refreshFailure: RepositoryFailure.serverError).refreshFailed, isTrue);
+  });
+
   group('opening', () {
     blocTest<LessonQueueBloc, LessonQueueState>(
       'shows the queue sorted, with the first pending request selected',

@@ -212,6 +212,34 @@ void main() {
     expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
   });
 
+  testWidgets('without a connection Potvrdi says beforehand that it needs one, and afterwards that nothing was saved', (
+    tester,
+  ) async {
+    const hint = 'Potvrda traži vezu: o terminu odlučuje server.';
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsNothing);
+    failSwitch
+      ..failure = RepositoryFailure.unreachable
+      ..failNext = true;
+
+    await tapAndSettle(tester, find.byTooltip('Osveži'));
+    expect(find.text(hint), findsOneWidget);
+    // Ostala dugmad ne traže vezu.
+    await tapAndSettle(tester, find.text('Potvrđeni'));
+    expect(find.text(hint), findsNothing);
+
+    await tapAndSettle(tester, find.text('Na čekanju').first);
+    final lesson = queueState(tester).selected!.lesson;
+    failSwitch.failNext = true;
+    await tapAndSettle(tester, find.text('Potvrdi'));
+    expect(find.text('Nema veze sa serverom. Izmena nije sačuvana.'), findsOneWidget);
+    expect(queueState(tester).selected!.lesson, lesson);
+
+    await tapAndSettle(tester, find.byTooltip('Osveži'));
+    expect(find.text(hint), findsNothing);
+  });
+
   testWidgets('the app refreshes by itself every 15 seconds', (tester) async {
     await pumpApp(tester);
     await tester.pumpAndSettle();

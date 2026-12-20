@@ -13,13 +13,13 @@ import 'waiting_badge.dart';
 
 // Figma: kartica desno u „Poruke · split“. Pokazuje izabrani red: poruku, tok i dugmad.
 class LessonDetail extends StatelessWidget {
-  const LessonDetail({super.key, required this.row});
+  const LessonDetail({super.key, required this.state});
 
-  final QueueRow? row;
+  final LessonQueueLoaded state;
 
   @override
   Widget build(BuildContext context) {
-    final row = this.row;
+    final row = state.selected;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
@@ -51,10 +51,24 @@ class LessonDetail extends StatelessWidget {
                     padding: const EdgeInsets.all(AppSpacing.px24),
                     child: DetailSection(
                       title: 'PROMENI STATUS',
-                      child: Wrap(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: AppSpacing.px8,
-                        runSpacing: AppSpacing.px8,
-                        children: [for (final action in row.actions) _ActionButton(action: action)],
+                        children: [
+                          Wrap(
+                            spacing: AppSpacing.px8,
+                            runSpacing: AppSpacing.px8,
+                            children: [for (final action in row.actions) _ActionButton(action: action)],
+                          ),
+                          // Dugme ostaje uključeno: veza se možda vratila, a sledeće osvežavanje to još nije videlo.
+                          if (state.refreshFailed && row.actions.contains(QueueAction.confirm))
+                            Text(
+                              'Potvrda traži vezu: o terminu odlučuje server.',
+                              style: AppTextStyles.bodySm.copyWith(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),

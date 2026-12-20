@@ -23,4 +23,8 @@ void main() {
     expect(const ActionRejected(LessonChanged()).message, 'Čas je u međuvremenu promenjen. Lista je osvežena.');
     expect(const ActionFailed(RepositoryFailure.serverError).message, RepositoryFailure.serverError.message);
   });
+
+  test('an action without a connection says that nothing was saved', () {
+    expect(const ActionFailed(RepositoryFailure.unreachable).message, 'Nema veze sa serverom. Izmena nije sačuvana.');
+  });
 }

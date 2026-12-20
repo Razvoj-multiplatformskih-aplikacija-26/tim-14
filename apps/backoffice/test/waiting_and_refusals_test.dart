@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:backoffice/data/demo_data.dart';
 import 'package:backoffice/lessons/lesson_detail.dart';
 import 'package:backoffice/lessons/queue_list.dart';
@@ -14,39 +12,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:use_cases/use_cases.dart';
 
+import 'fake_feed.dart';
 import 'helpers.dart';
-
-// Kao lokalna baza, ali test sam kaže šta je u njoj. Uz lažne podatke ništa ne čeka i ništa nije odbijeno.
-final class _FeedOfTest implements LessonFeed {
-  _FeedOfTest(this._current);
-
-  LessonSnapshot _current;
-  final _snapshots = StreamController<LessonSnapshot>.broadcast();
-
-  void show(LessonSnapshot next) {
-    _current = next;
-    _snapshots.add(next);
-  }
-
-  @override
-  Stream<LessonSnapshot?> watch(UserId professor) => _snapshots.stream;
-
-  @override
-  Future<void> refresh(UserId professor) async => _snapshots.add(_current);
-
-  @override
-  Future<void> dismissRefusal(String key) async => show(
-    LessonSnapshot(
-      _current.lessons,
-      refreshedAt: _current.refreshedAt,
-      waiting: _current.waiting,
-      refusals: [
-        for (final refusal in _current.refusals)
-          if (refusal.key != key) refusal,
-      ],
-    ),
-  );
-}
 
 void main() {
   final now = DateTime.now().toUtc();
@@ -64,8 +31,8 @@ void main() {
   LessonSnapshot snapshot({Set<LessonId> waiting = const {}, List<RefusedChange> refusals = const []}) =>
       LessonSnapshot(lessons, refreshedAt: now, waiting: waiting, refusals: refusals);
 
-  Future<_FeedOfTest> open(WidgetTester tester, LessonSnapshot snapshot) async {
-    final feed = _FeedOfTest(snapshot);
+  Future<FakeFeed> open(WidgetTester tester, LessonSnapshot snapshot) async {
+    final feed = FakeFeed(snapshot);
     await pumpBackoffice(tester, fakeDependencies(feed: feed));
     await tester.pumpAndSettle();
     return feed;

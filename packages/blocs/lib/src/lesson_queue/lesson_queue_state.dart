@@ -39,6 +39,9 @@ class QueueRow extends Equatable {
 sealed class LessonQueueState extends Equatable {
   const LessonQueueState();
 
+  // Poslednje osvežavanje nije uspelo, sa listom na ekranu ili bez nje.
+  bool get refreshFailed => false;
+
   @override
   List<Object?> get props => [];
 }
@@ -58,6 +61,9 @@ class LessonQueueFailure extends LessonQueueState {
   final RepositoryFailure failure;
 
   @override
+  bool get refreshFailed => true;
+
+  @override
   List<Object?> get props => [failure];
 }
 
@@ -74,6 +80,9 @@ class LessonQueueLoaded extends LessonQueueState {
 
   // Zašto poslednje osvežavanje nije uspelo. null: uspelo je.
   final RepositoryFailure? refreshFailure;
+
+  @override
+  bool get refreshFailed => refreshFailure != null;
 
   // Ishod poslednje akcije koji ekran prikaže kao SnackBar: odbijeno pravilo ili greška veze.
   final ActionNotice? notice;

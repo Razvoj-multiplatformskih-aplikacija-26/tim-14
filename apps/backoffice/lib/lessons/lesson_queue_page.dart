@@ -188,7 +188,7 @@ class _WideView extends StatelessWidget {
               Expanded(
                 child: QueueTable(state: state, focused: focused),
               ),
-              SizedBox(width: 380, child: LessonDetail(row: state.selected)),
+              SizedBox(width: 380, child: LessonDetail(state: state)),
             ],
           ),
         ),
@@ -240,7 +240,7 @@ class _NarrowView extends StatelessWidget {
             LessonStatusBadge(status: selected.lesson.status),
           ],
         ),
-        Expanded(child: LessonDetail(row: selected)),
+        Expanded(child: LessonDetail(state: state)),
       ],
     );
   }
