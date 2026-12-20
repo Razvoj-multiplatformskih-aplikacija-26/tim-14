@@ -14,6 +14,14 @@ String formatShortDateTime(DateTime at) {
   return '${local.day}. ${_months[local.month - 1]} ${_time(local)}';
 }
 
+// „14:05“ ako je bilo danas, inače i datum: „19. dec 14:05“.
+String formatTimeToday(DateTime at, {required DateTime now}) {
+  final local = at.toLocal();
+  final today = now.toLocal();
+  final isToday = local.year == today.year && local.month == today.month && local.day == today.day;
+  return isToday ? _time(local) : formatShortDateTime(at);
+}
+
 // „2014 – 2019“ za obrazovanje i iskustvo. Bez godine kraja profesor je i dalje tamo.
 String formatYears(int fromYear, int? toYear) => '$fromYear – ${toYear ?? 'danas'}';
 

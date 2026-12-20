@@ -2,6 +2,7 @@ import 'package:backoffice/data/demo_data.dart';
 import 'package:backoffice/data/empty_lesson_repository.dart';
 import 'package:backoffice/data/fail_switch.dart';
 import 'package:backoffice/data/fake_lesson_repository.dart';
+import 'package:backoffice/lessons/connection_line.dart';
 import 'package:backoffice/lessons/lesson_detail.dart';
 import 'package:backoffice/lessons/lesson_queue_page.dart';
 import 'package:backoffice/lessons/queue_table.dart';
@@ -28,6 +29,9 @@ void main() {
   Finder inTable(String text) => find.descendant(of: find.byType(QueueTable), matching: find.text(text));
   Finder inDetail(String text) => find.descendant(of: find.byType(LessonDetail), matching: find.text(text));
 
+  // Linija nosi i vreme osvežavanja, koje test ne zna unapred, pa traži samo deo teksta.
+  Finder inLine(String text) => find.descendant(of: find.byType(ConnectionLine), matching: find.textContaining(text));
+
   Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
     await tester.tap(finder);
     await tester.pumpAndSettle();
@@ -40,11 +44,13 @@ void main() {
     await pumpApp(tester, lessons: FakeLessonRepository(demoLessons(now), failSwitch));
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Povezivanje…'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(inLine('Osveženo '), findsOneWidget);
     for (final name in ['Ana Marković', 'Nikola Petrović', 'Marija Stojanović', 'Luka Ilić', 'Teodora Đorđević']) {
       expect(inTable(name), findsOneWidget);
     }
@@ -111,10 +117,13 @@ void main() {
     await pumpApp(tester);
     await tester.pumpAndSettle();
     expect(find.text('Časovi nisu učitani.'), findsOneWidget);
+    expect(inLine('Podaci trenutno nisu dostupni'), findsOneWidget);
+    expect(inLine('poslednje osvežavanje'), findsNothing);
 
     await tapAndSettle(tester, find.text('Pokušaj ponovo'));
 
     expect(find.text('Časovi nisu učitani.'), findsNothing);
+    expect(inLine('Osveženo '), findsOneWidget);
     expect(inTable('Ana Marković'), findsOneWidget);
   });
 
@@ -123,6 +132,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Još nema zahteva za časove.'), findsOneWidget);
+    expect(inLine('Osveženo '), findsOneWidget);
     expect(find.byType(QueueTable), findsNothing);
   });
 
@@ -174,12 +184,12 @@ void main() {
 
     // Osvežavanje je stiglo do repozitorijuma (potrošilo je grešku), a tabela je ostala.
     expect(failSwitch.failNext, isFalse);
-    expect(queueState(tester).refreshFailure, RepositoryFailure.unavailable);
+    expect(inLine('Podaci trenutno nisu dostupni · poslednje osvežavanje '), findsOneWidget);
     expect(inTable('Ana Marković'), findsOneWidget);
   });
 
   // U KT2 je ovde umesto tabele bio ekran sa greškom. Sada lista ostaje, i kad server ne radi.
-  testWidgets('Osveži with the server stopped keeps the table, and the next refresh clears the failure', (
+  testWidgets('Osveži with the server stopped keeps the table and says why, until the next good refresh', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -192,11 +202,14 @@ void main() {
 
     expect(find.text('Časovi nisu učitani.'), findsNothing);
     expect(inTable('Ana Marković'), findsOneWidget);
-    expect(queueState(tester).refreshFailure, RepositoryFailure.unreachable);
+    expect(inLine('Nema veze sa serverom · poslednje osvežavanje '), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
 
     await tapAndSettle(tester, find.byTooltip('Osveži'));
 
-    expect(queueState(tester).refreshFailure, isNull);
+    expect(inLine('Nema veze sa serverom'), findsNothing);
+    expect(inLine('Osveženo '), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
   });
 
   testWidgets('the app refreshes by itself every 15 seconds', (tester) async {

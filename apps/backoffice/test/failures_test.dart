@@ -12,6 +12,13 @@ void main() {
     expect(RepositoryFailure.unreachable.message, 'Nema veze sa serverom. Proveri da li server radi.');
   });
 
+  test('every repository failure has its own short text', () {
+    final texts = RepositoryFailure.values.map((failure) => failure.shortMessage).toSet();
+
+    expect(texts, hasLength(RepositoryFailure.values.length));
+    expect(RepositoryFailure.unreachable.shortMessage, 'Nema veze sa serverom');
+  });
+
   test('a notice shows the rule text or the failure text', () {
     expect(const ActionRejected(LessonChanged()).message, 'Čas je u međuvremenu promenjen. Lista je osvežena.');
     expect(const ActionFailed(RepositoryFailure.serverError).message, RepositoryFailure.serverError.message);

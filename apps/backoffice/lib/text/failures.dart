@@ -13,6 +13,15 @@ extension RepositoryFailureText on RepositoryFailure {
     RepositoryFailure.refused => 'Server je odbio zahtev.',
     RepositoryFailure.sessionExpired => 'Prijava je istekla. Prijavi se ponovo.',
   };
+
+  // Samo šta se desilo, bez saveta, za liniju pored dugmeta Osveži.
+  String get shortMessage => switch (this) {
+    RepositoryFailure.unavailable => 'Podaci trenutno nisu dostupni',
+    RepositoryFailure.unreachable => 'Nema veze sa serverom',
+    RepositoryFailure.serverError => 'Greška na serveru',
+    RepositoryFailure.refused => 'Server je odbio zahtev',
+    RepositoryFailure.sessionExpired => 'Prijava je istekla',
+  };
 }
 
 // Tekst za SnackBar posle akcije: ili pravilo koje nije prošlo, ili greška veze.

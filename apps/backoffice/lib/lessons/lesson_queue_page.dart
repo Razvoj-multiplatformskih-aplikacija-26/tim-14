@@ -9,6 +9,7 @@ import 'package:use_cases/use_cases.dart';
 import '../text/failures.dart';
 import '../widgets/centered_message.dart';
 import '../widgets/page_header.dart';
+import 'connection_line.dart';
 import 'lesson_detail.dart';
 import 'queue_list.dart';
 import 'queue_table.dart';
@@ -37,6 +38,7 @@ class _LessonQueuePageState extends State<LessonQueuePage> {
     return PageHeader(
       title: 'Časovi',
       onRefresh: () => bloc.add(QueueRefreshed()),
+      status: const ConnectionLine(),
       // listener je za jednokratne stvari kao SnackBar, builder crta ekran za svako stanje.
       child: BlocConsumer<LessonQueueBloc, LessonQueueState>(
         listener: _showNotice,

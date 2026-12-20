@@ -1,3 +1,4 @@
+import 'package:backoffice/data/fail_switch.dart';
 import 'package:backoffice/lessons/lesson_detail.dart';
 import 'package:backoffice/lessons/queue_list.dart';
 import 'package:backoffice/lessons/queue_table.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ui/ui.dart';
+import 'package:use_cases/use_cases.dart';
 
 import 'helpers.dart';
 
@@ -43,6 +45,27 @@ void main() {
     for (final name in ['Ana Marković', 'Nikola Petrović', 'Marija Stojanović', 'Luka Ilić', 'Teodora Đorđević']) {
       expect(inList(name), findsOneWidget);
     }
+  });
+
+  // Kad nema mesta, linija pređe u novi red. Da je izašla iz prozora, Flutter bi oborio test.
+  testWidgets('the connection line stays visible in a narrow window', (tester) async {
+    final failSwitch = FailSwitch();
+    useNarrowSize(tester);
+    await pumpBackoffice(tester, fakeDependencies(failSwitch: failSwitch));
+    await tester.pumpAndSettle();
+    failSwitch
+      ..failure = RepositoryFailure.unreachable
+      ..failNext = true;
+
+    await tapAndSettle(tester, find.byTooltip('Osveži'));
+
+    final line = find.textContaining('Nema veze sa serverom · poslednje osvežavanje ');
+    expect(line, findsOneWidget);
+    final wideHeight = tester.getSize(line).height;
+
+    await resize(tester, (tester) => tester.view.physicalSize = const Size(420, 900));
+    expect(tester.getSize(line).height, greaterThan(wideHeight));
+    expect(find.byTooltip('Osveži').hitTestable(), findsOneWidget);
   });
 
   testWidgets('tapping a card opens its detail, and Nazad goes back to the list', (tester) async {

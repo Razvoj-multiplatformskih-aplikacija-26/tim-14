@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:ui/ui.dart';
 
 // Zajednički okvir za Časove i Verifikaciju: naslov, dugme Osveži desno od njega, i sadržaj ispod.
+// Između naslova i dugmeta stoji `status`, ako ga strana ima.
 // Ctrl+R (Windows, Linux) i Cmd+R (macOS) rade isto što i dugme.
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, required this.onRefresh, required this.child});
+  const PageHeader({super.key, required this.title, required this.onRefresh, this.status, required this.child});
 
   final String title;
   final VoidCallback onRefresh;
+  final Widget? status;
   final Widget child;
 
   @override
@@ -27,8 +29,13 @@ class PageHeader extends StatelessWidget {
           spacing: AppSpacing.px24,
           children: [
             Row(
+              spacing: AppSpacing.px16,
               children: [
-                Expanded(child: Text(title, style: Theme.of(context).textTheme.headlineMedium)),
+                Text(title, style: Theme.of(context).textTheme.headlineMedium),
+                // Uzima sav prostor između, pa je dugme uvek skroz desno, i kad nema statusa.
+                Expanded(
+                  child: Align(alignment: Alignment.centerRight, child: status),
+                ),
                 IconButton(onPressed: onRefresh, tooltip: 'Osveži', icon: const Icon(Icons.refresh)),
               ],
             ),
