@@ -10,6 +10,10 @@ resolution: workspace
 dependencies:
   api_client:
     path: ../../packages/api_client
+  api_contract:
+    path: ../../packages/api_contract
+  api_mapping:
+    path: ../../packages/api_mapping
   blocs:
     path: ../../packages/blocs
   domain:
