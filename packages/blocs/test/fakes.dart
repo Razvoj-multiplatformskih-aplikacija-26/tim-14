@@ -54,6 +54,9 @@ final class InMemoryLessonRepository implements LessonRepository {
   // Kakvu grešku baca kad je fail uključen. Ugašen server je unreachable.
   RepositoryFailure failure = RepositoryFailure.unavailable;
 
+  // Ako je postavljen, save čeka dok ga test ne pusti.
+  Completer<void>? gate;
+
   void _check() {
     if (fail) {
       throw RepositoryException('Nema mreže', failure: failure);
@@ -110,6 +113,7 @@ final class InMemoryLessonRepository implements LessonRepository {
   @override
   Future<Result<Lesson>> save(Lesson lesson, {required LessonStatus from}) async {
     _check();
+    await gate?.future;
     final stored = _stored(lesson.id);
     if (stored == null || stored.status.runtimeType != from.runtimeType) {
       return const Failure(LessonChanged());
@@ -142,6 +146,38 @@ final class InMemoryLessonRepository implements LessonRepository {
     }
     return Success(Confirmation(confirmed: confirmed, rejected: rejected));
   }
+}
+
+// Feed kojim upravlja test: kada stigne lista i kako se završi osvežavanje.
+final class FakeLessonFeed implements LessonFeed {
+  final _snapshots = StreamController<LessonSnapshot?>.broadcast();
+
+  // Kakvu grešku baca refresh. null: uspeva.
+  RepositoryFailure? failure;
+
+  // Ako je postavljen, refresh čeka dok ga test ne pusti.
+  Completer<void>? gate;
+  int refreshCalls = 0;
+  final dismissed = <String>[];
+
+  // Kao promena u lokalnoj bazi.
+  void deliver(List<Lesson> lessons, {Set<LessonId> waiting = const {}, List<RefusedChange> refusals = const []}) =>
+      _snapshots.add(LessonSnapshot(lessons, refreshedAt: now, waiting: waiting, refusals: refusals));
+
+  void deliverNothing() => _snapshots.add(null);
+
+  @override
+  Stream<LessonSnapshot?> watch(UserId professor) => _snapshots.stream;
+
+  @override
+  Future<void> refresh(UserId professor) async {
+    refreshCalls++;
+    await gate?.future;
+    if (failure case final failure?) throw RepositoryException('Nema mreže', failure: failure);
+  }
+
+  @override
+  Future<void> dismissRefusal(String key) async => dismissed.add(key);
 }
 
 final class InMemoryVerificationRepository implements VerificationRepository {

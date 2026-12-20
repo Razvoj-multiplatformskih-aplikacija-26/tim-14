@@ -9,10 +9,13 @@ import 'package:use_cases/use_cases.dart';
 import '../text/failures.dart';
 import '../widgets/centered_message.dart';
 import '../widgets/page_header.dart';
+import 'connection_line.dart';
+import 'held_dialog.dart';
 import 'lesson_detail.dart';
 import 'queue_list.dart';
 import 'queue_table.dart';
 import 'queue_tabs.dart';
+import 'refusal_list.dart';
 
 // Ekran samo crta stanje Bloca i šalje mu događaje. Nijedno pravilo nije ovde.
 class LessonQueuePage extends StatefulWidget {
@@ -37,6 +40,7 @@ class _LessonQueuePageState extends State<LessonQueuePage> {
     return PageHeader(
       title: 'Časovi',
       onRefresh: () => bloc.add(QueueRefreshed()),
+      status: const ConnectionLine(),
       // listener je za jednokratne stvari kao SnackBar, builder crta ekran za svako stanje.
       child: BlocConsumer<LessonQueueBloc, LessonQueueState>(
         listener: _showNotice,
@@ -44,8 +48,15 @@ class _LessonQueuePageState extends State<LessonQueuePage> {
         builder: (context, state) => switch (state) {
           LessonQueueInitial() || LessonQueueLoading() => const Center(child: CircularProgressIndicator()),
           final LessonQueueFailure failed => _FailureView(failure: failed.failure),
-          LessonQueueEmpty() => const _EmptyView(),
-          final LessonQueueLoaded loaded => _LoadedView(state: loaded),
+          // Odbijene izmene su iznad svega, pa se vide u svakom tabu, i kad je lista prazna.
+          final LessonQueueLoaded loaded => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.px16,
+            children: [
+              if (loaded.snapshot.refusals.isNotEmpty) RefusalList(state: loaded),
+              Expanded(child: loaded.rows.isEmpty ? const _EmptyView() : _LoadedView(state: loaded)),
+            ],
+          ),
         },
       ),
     );
@@ -114,7 +125,8 @@ class _LoadedViewState extends State<_LoadedView> {
         // Bez ponavljanja: držanje tastera ne pokrene akciju i na sledećem redu koji Bloc izabere.
         const SingleActivator(LogicalKeyboardKey.keyP, includeRepeats: false): () => bloc.add(ConfirmPressed()),
         const SingleActivator(LogicalKeyboardKey.keyO, includeRepeats: false): () => bloc.add(RejectPressed()),
-        const SingleActivator(LogicalKeyboardKey.keyH, includeRepeats: false): () => bloc.add(HeldPressed()),
+        // Dijalog je posebna ruta, nije ispod ovih prečica. Zato slova koja se kucaju u belešku ne stižu ovde.
+        const SingleActivator(LogicalKeyboardKey.keyH, includeRepeats: false): () => markHeld(context),
         const SingleActivator(LogicalKeyboardKey.keyN, includeRepeats: false): () => bloc.add(NoShowPressed()),
       },
       // Enter i Esc nisu u prečicama gore, jer bi ih uzele i kad je fokus na tabu ili dugmetu.
@@ -176,7 +188,7 @@ class _WideView extends StatelessWidget {
               Expanded(
                 child: QueueTable(state: state, focused: focused),
               ),
-              SizedBox(width: 380, child: LessonDetail(row: state.selected)),
+              SizedBox(width: 380, child: LessonDetail(state: state)),
             ],
           ),
         ),
@@ -228,7 +240,7 @@ class _NarrowView extends StatelessWidget {
             LessonStatusBadge(status: selected.lesson.status),
           ],
         ),
-        Expanded(child: LessonDetail(row: selected)),
+        Expanded(child: LessonDetail(state: state)),
       ],
     );
   }

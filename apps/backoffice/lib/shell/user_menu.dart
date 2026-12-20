@@ -1,4 +1,3 @@
-import 'package:blocs/blocs.dart';
 import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -6,6 +5,7 @@ import 'package:ui/ui.dart';
 
 import '../data/fail_switch.dart';
 import '../dependencies.dart';
+import 'log_out_dialog.dart';
 
 enum _MenuAction { simulateError, logOut }
 
@@ -44,8 +44,7 @@ class UserMenu extends StatelessWidget {
         // Na ekranu se ništa ne menja dok repozitorijum ne bude pozvan, zato poruka.
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sledeći zahtev će vratiti grešku.')));
       case _MenuAction.logOut:
-        // Ruter sluša SessionBloc, pa sam prelazi na prijavu. Blocovi ovog korisnika se tada zatvore.
-        context.read<SessionBloc>().add(const SessionLogOutRequested());
+        logOut(context, user);
     }
   }
 }

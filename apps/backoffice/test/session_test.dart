@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:use_cases/use_cases.dart';
 
 import 'helpers.dart';
 
@@ -131,8 +132,10 @@ void main() {
     useDesktopSize(tester);
     final now = DateTime.now();
     final fails = FailSwitch();
+    final lessons = FakeLessonRepository(demoLessons(now), fails, delay: Duration.zero);
     final dependencies = BackofficeDependencies(
-      lessons: FakeLessonRepository(demoLessons(now), fails, delay: Duration.zero),
+      lessons: lessons,
+      feed: OnlineLessonFeed(lessons, const SystemClock()),
       verifications: FakeVerificationRepository(demoProfessors(now), fails, delay: Duration.zero),
       sessions: FakeSessionRepository(fails, signedIn: milica, delay: Duration.zero),
     );

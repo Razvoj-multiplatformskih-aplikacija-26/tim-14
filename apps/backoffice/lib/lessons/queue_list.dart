@@ -5,6 +5,7 @@ import 'package:ui/ui.dart';
 
 import '../data/demo_data.dart';
 import '../text/dates.dart';
+import 'waiting_badge.dart';
 
 // Figma: „Poruke · mobile lista“. Uzak prozor dobija kartice umesto tabele, sa istim redovima iz Bloca.
 // Klik ne bira red sam, nego javlja roditelju, jer roditelj i bira red i otvara detalj.
@@ -87,6 +88,7 @@ class _QueueCard extends StatelessWidget {
                       style: AppTextStyles.bodySmMedium.copyWith(color: colors.onSurface),
                     ),
                   ),
+                  if (row.waiting) const WaitingBadge(),
                   LessonStatusBadge(status: lesson.status),
                 ],
               ),

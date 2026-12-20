@@ -4,13 +4,13 @@ import 'lesson_queue_state.dart';
 
 sealed class LessonQueueEvent {}
 
-// Ekran sa zahtevima je otvoren.
+// Profesor se prijavio: počinje slušanje podataka i osvežavanje na svakih 15 sekundi.
 class QueueRequested extends LessonQueueEvent {}
 
 // Profesor je kliknuo "Pokušaj ponovo" posle greške.
 class QueueRetried extends LessonQueueEvent {}
 
-// Dugme Osveži, Ctrl+R / Cmd+R ili ponovni ulazak u deo. Lista ostaje na ekranu dok stižu novi podaci.
+// Dugme Osveži, Ctrl+R / Cmd+R, ponovni ulazak u deo, tajmer ili kraj akcije. Lista ostaje na ekranu.
 class QueueRefreshed extends LessonQueueEvent {}
 
 class TabChanged extends LessonQueueEvent {
@@ -33,11 +33,26 @@ class SelectionMoved extends LessonQueueEvent {
   final int delta;
 }
 
-// Akcije nemaju čas, rade nad izabranim redom. Zato dugme i taster šalju isti događaj.
+// Ove akcije ne nose čas, rade nad izabranim redom. Zato dugme i taster šalju isti događaj.
 class ConfirmPressed extends LessonQueueEvent {}
 
 class RejectPressed extends LessonQueueEvent {}
 
-class HeldPressed extends LessonQueueEvent {}
-
 class NoShowPressed extends LessonQueueEvent {}
+
+// Održan nosi i čas, jer između pritiska na dugme i ovog događaja profesor kuca belešku, a izbor može da se pomeri.
+class HeldPressed extends LessonQueueEvent {
+  HeldPressed(this.lessonId, {this.note});
+
+  final LessonId lessonId;
+
+  // null: bez beleške.
+  final LessonNote? note;
+}
+
+// Profesor je pročitao zašto je izmena odbijena i kliknuo „U redu“.
+class RefusalDismissed extends LessonQueueEvent {
+  RefusalDismissed(this.key);
+
+  final String key;
+}

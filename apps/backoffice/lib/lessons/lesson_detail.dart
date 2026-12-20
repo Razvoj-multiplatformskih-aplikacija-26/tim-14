@@ -1,4 +1,5 @@
 import 'package:blocs/blocs.dart';
+import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ui/ui.dart';
@@ -6,17 +7,19 @@ import 'package:ui/ui.dart';
 import '../data/demo_data.dart';
 import '../text/dates.dart';
 import '../widgets/detail_section.dart';
+import 'held_dialog.dart';
 import 'timeline.dart';
+import 'waiting_badge.dart';
 
 // Figma: kartica desno u „Poruke · split“. Pokazuje izabrani red: poruku, tok i dugmad.
 class LessonDetail extends StatelessWidget {
-  const LessonDetail({super.key, required this.row});
+  const LessonDetail({super.key, required this.state});
 
-  final QueueRow? row;
+  final LessonQueueLoaded state;
 
   @override
   Widget build(BuildContext context) {
-    final row = this.row;
+    final row = state.selected;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
@@ -48,10 +51,24 @@ class LessonDetail extends StatelessWidget {
                     padding: const EdgeInsets.all(AppSpacing.px24),
                     child: DetailSection(
                       title: 'PROMENI STATUS',
-                      child: Wrap(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: AppSpacing.px8,
-                        runSpacing: AppSpacing.px8,
-                        children: [for (final action in row.actions) _ActionButton(action: action)],
+                        children: [
+                          Wrap(
+                            spacing: AppSpacing.px8,
+                            runSpacing: AppSpacing.px8,
+                            children: [for (final action in row.actions) _ActionButton(action: action)],
+                          ),
+                          // Dugme ostaje uključeno: veza se možda vratila, a sledeće osvežavanje to još nije videlo.
+                          if (state.refreshFailed && row.actions.contains(QueueAction.confirm))
+                            Text(
+                              'Potvrda traži vezu: o terminu odlučuje server.',
+                              style: AppTextStyles.bodySm.copyWith(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -71,6 +88,8 @@ class _Content extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final lesson = row.lesson;
+    final status = lesson.status;
+    final note = status is Held ? status.note : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.px24,
@@ -99,6 +118,7 @@ class _Content extends StatelessWidget {
             ),
           ],
         ),
+        if (row.waiting) const _WaitingNote(),
         DecoratedBox(
           decoration: BoxDecoration(
             color: AppExtraColors.of(context).muted,
@@ -109,12 +129,36 @@ class _Content extends StatelessWidget {
             child: Text(lesson.message.text, style: AppTextStyles.bodyBase.copyWith(color: colors.onSurface)),
           ),
         ),
+        if (note != null && !note.isEmpty)
+          DetailSection(
+            title: 'BELEŠKA',
+            child: Text(note.text, style: AppTextStyles.bodyBase.copyWith(color: colors.onSurface)),
+          ),
         DetailSection(
           title: 'TOK',
           child: Column(
             spacing: AppSpacing.px8,
             children: [for (final step in timelineOf(lesson)) _TimelineLine(step: step)],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WaitingNote extends StatelessWidget {
+  const _WaitingNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.px8,
+      children: [
+        const WaitingBadge(),
+        Text(
+          'Sačuvano na ovom računaru. Šalje se serveru čim se veza vrati.',
+          style: AppTextStyles.bodySm.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
     );
@@ -154,7 +198,7 @@ class _TimelineLine extends StatelessWidget {
   }
 }
 
-// Dugme samo šalje događaj. Koji čas menja, Bloc zna iz izabranog reda.
+// Dugme samo šalje događaj. Koji čas menja, Bloc zna iz izabranog reda. „Održan“ pre toga pita za belešku.
 class _ActionButton extends StatelessWidget {
   const _ActionButton({required this.action});
 
@@ -166,10 +210,7 @@ class _ActionButton extends StatelessWidget {
     return switch (action) {
       QueueAction.confirm => FilledButton(onPressed: () => bloc.add(ConfirmPressed()), child: const Text('Potvrdi')),
       QueueAction.reject => OutlinedButton(onPressed: () => bloc.add(RejectPressed()), child: const Text('Odbij')),
-      QueueAction.held => FilledButton(
-        onPressed: () => bloc.add(HeldPressed()),
-        child: const Text('Označi kao održan'),
-      ),
+      QueueAction.held => FilledButton(onPressed: () => markHeld(context), child: const Text('Označi kao održan')),
       QueueAction.noShow => FilledButton(
         style: AppButtonStyles.destructive,
         onPressed: () => bloc.add(NoShowPressed()),

@@ -12,14 +12,22 @@ import 'data/secure_token_store.dart';
 // Svi repozitorijumi aplikacije na jednom mestu, kao @Configuration u Springu.
 // Ekrani i Blocovi vide samo portove (LessonRepository, …), pa ne znaju da li ispod radi server ili lažni podaci.
 final class BackofficeDependencies {
-  BackofficeDependencies({required this.lessons, required this.verifications, required this.sessions, this.failSwitch});
+  BackofficeDependencies({
+    required this.lessons,
+    required this.feed,
+    required this.verifications,
+    required this.sessions,
+    this.failSwitch,
+  });
 
   // Pravi rad: sve ide preko jednog ApiClient-a na server.
   factory BackofficeDependencies.server(Uri baseUri) {
     // Na webu sesiju nosi HttpOnly kolačić, pa token ne čuvamo nigde. Na desktopu ide u sistemski sef.
     final api = ApiClient(baseUri: baseUri, tokens: kIsWeb ? MemoryTokenStore() : const SecureTokenStore());
+    final lessons = HttpLessonRepository(api);
     return BackofficeDependencies(
-      lessons: HttpLessonRepository(api),
+      lessons: lessons,
+      feed: OnlineLessonFeed(lessons, const SystemClock()),
       verifications: HttpVerificationRepository(api),
       sessions: HttpSessionRepository(api),
     );
@@ -27,17 +35,22 @@ final class BackofficeDependencies {
 
   // Demo bez servera i testovi ekrana. Sva tri lažna repozitorijuma dele isti FailSwitch.
   factory BackofficeDependencies.fake(DateTime now, {Duration delay = const Duration(milliseconds: 800)}) {
-    final failSwitch = FailSwitch();
+    // „Simuliraj grešku“ se ponaša kao ugašen server.
+    final failSwitch = FailSwitch()..failure = RepositoryFailure.unreachable;
+    // Za prazan ekran na odbrani ovo se zameni sa const EmptyLessonRepository().
+    final lessons = FakeLessonRepository(demoLessons(now), failSwitch, delay: delay);
     return BackofficeDependencies(
-      // Za prazan ekran na odbrani ovo se zameni sa const EmptyLessonRepository().
-      lessons: FakeLessonRepository(demoLessons(now), failSwitch, delay: delay),
+      lessons: lessons,
+      feed: OnlineLessonFeed(lessons, const SystemClock()),
       verifications: FakeVerificationRepository(demoProfessors(now), failSwitch, delay: delay),
       sessions: FakeSessionRepository(failSwitch, delay: delay ~/ 2),
       failSwitch: failSwitch,
     );
   }
 
+  // Dugmad pišu kroz lessons, a ekran „Časovi“ čita iz feed.
   final LessonRepository lessons;
+  final LessonFeed feed;
   final VerificationRepository verifications;
   final SessionRepository sessions;
 

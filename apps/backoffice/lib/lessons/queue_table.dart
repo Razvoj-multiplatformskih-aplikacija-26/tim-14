@@ -5,6 +5,7 @@ import 'package:ui/ui.dart';
 
 import '../data/demo_data.dart';
 import '../text/dates.dart';
+import 'waiting_badge.dart';
 
 // Isti flex za zaglavlje i redove, da kolone budu poravnate.
 const _flex = (student: 3, listing: 4, start: 3, status: 3, received: 3);
@@ -128,10 +129,14 @@ class _QueueRowTile extends StatelessWidget {
               Expanded(flex: _flex.start, child: _Cell(formatShortDateTime(lesson.start), muted)),
               Expanded(
                 flex: _flex.status,
-                // Align, da bedž ostane širok koliko njegov tekst, a ne cela kolona.
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: LessonStatusBadge(status: lesson.status),
+                // Wrap: bedž ostane širok koliko njegov tekst, a drugi pređe ispod kad oba ne staju u kolonu.
+                child: Wrap(
+                  spacing: AppSpacing.px4,
+                  runSpacing: AppSpacing.px4,
+                  children: [
+                    LessonStatusBadge(status: lesson.status),
+                    if (row.waiting) const WaitingBadge(),
+                  ],
                 ),
               ),
               Expanded(flex: _flex.received, child: _Cell(formatShortDateTime(lesson.createdAt), muted)),

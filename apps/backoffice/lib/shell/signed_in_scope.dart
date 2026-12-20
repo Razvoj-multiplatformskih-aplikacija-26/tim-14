@@ -25,7 +25,8 @@ class SignedInScope extends StatelessWidget {
         create: (context) {
           final lessons = dependencies.lessons;
           return LessonQueueBloc(
-            GetLessonQueue(lessons, user),
+            dependencies.feed,
+            user,
             ConfirmLesson(lessons, clock, user),
             RejectLesson(lessons, clock, user),
             RecordHeld(lessons, clock, user),
