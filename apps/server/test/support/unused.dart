@@ -19,6 +19,17 @@ final class UnusedVerifications implements VerificationRepository {
   Never noSuchMethod(Invocation invocation) => throw StateError('This test does not use verifications');
 }
 
+/// The answers to repeated `Idempotency-Key`s, in memory instead of Postgres.
+final class MemoryAnswers implements AnswerStore {
+  final _saved = <(String, String), SavedAnswer>{};
+
+  @override
+  Future<SavedAnswer?> find(String user, String key) async => _saved[(user, key)];
+
+  @override
+  Future<void> save(String user, String key, SavedAnswer answer) async => _saved[(user, key)] = answer;
+}
+
 /// A secret only the tests use, as long as `JWT_SECRET` must be.
 const testSecret = 'test-only-secret-0123456789abcdef0123456789';
 

@@ -30,6 +30,13 @@ Response respond<T>(Result<T> result, Object? Function(T value) toJson, {int sta
   return problem(result.errorOrNull!);
 }
 
+/// An answer saved for a repeated `Idempotency-Key`.
+Response savedResponse(int status, String body) => Response(
+  status,
+  body: Body.fromString(body, mimeType: status < 400 ? MimeType.json : _problemMimeType),
+  headers: Headers.build((headers) => headers[ApiHeaders.idempotentReplayed] = ['true']),
+);
+
 Response badRequest(String title) =>
     problemResponse(ProblemDto(status: 400, code: ErrorCodes.badRequest, title: title));
 

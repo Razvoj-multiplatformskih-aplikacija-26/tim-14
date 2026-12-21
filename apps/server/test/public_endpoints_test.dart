@@ -98,6 +98,7 @@ void main() {
         verifications: UnusedVerifications(),
         sessions: sessions,
         notifications: testNotifications(),
+        answers: MemoryAnswers(),
       ),
     );
     base = Uri.parse('http://localhost:${server.port}');
