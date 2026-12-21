@@ -148,6 +148,8 @@ void main() {
 
           expect(server.last!.method, 'POST');
           expect(server.last!.url.path, '/lessons/l-1/$action');
+          // A direct action, not one from the queue: no key, the same request as in KT2.
+          expect(server.last!.headers[ApiHeaders.idempotencyKey], isNull);
           expect(result, Success(saved));
         });
       }
@@ -187,6 +189,85 @@ void main() {
         );
 
         expect(result.errorOrNull, isA<InvalidTransition>());
+      });
+    });
+
+    group('send: a change from the queue goes with its time in the body and its key in the header', () {
+      final confirmed = lesson.copyWith(status: Confirmed(at: at));
+      final cases = <String, (LessonStatus, String, Map<String, Object?>)>{
+        'held with a note': (
+          Held(at: at, note: LessonNote.parse('Odlično.').valueOrNull),
+          'held',
+          {'note': 'Odlično.', 'recordedAt': '2026-11-20T10:00:00.000Z'},
+        ),
+        'held without a note': (Held(at: at), 'held', {'recordedAt': '2026-11-20T10:00:00.000Z'}),
+        'no-show': (NoShow(at: at), 'no-show', {'recordedAt': '2026-11-20T10:00:00.000Z'}),
+        'rejection': (
+          Rejected(cause: RejectionCause.byProfessor, at: at),
+          'rejection',
+          {'recordedAt': '2026-11-20T10:00:00.000Z'},
+        ),
+      };
+
+      for (final MapEntry(key: name, value: (status, action, body)) in cases.entries) {
+        test(name, () async {
+          final sent = confirmed.copyWith(status: status);
+          final server = Recorded((request) => jsonAnswer(sent.toDto().toJson()));
+
+          final result = await HttpLessonRepository(clientOver(server.client))
+              .send(const LessonId('l-1'), status, key: 'key-1');
+
+          expect(server.last!.method, 'POST');
+          expect(server.last!.url.path, '/lessons/l-1/$action');
+          expect(server.last!.headers[ApiHeaders.idempotencyKey], 'key-1');
+          expect(server.body, body);
+          expect(result, Success(sent));
+        });
+      }
+
+      test('every attempt of the same change sends the same key', () async {
+        final keys = <String?>[];
+        final server = MockClient((request) async {
+          keys.add(request.headers[ApiHeaders.idempotencyKey]);
+          return jsonAnswer(confirmed.copyWith(status: NoShow(at: at)).toDto().toJson());
+        });
+        final repository = HttpLessonRepository(clientOver(server));
+
+        await repository.send(const LessonId('l-1'), NoShow(at: at), key: 'key-7');
+        await repository.send(const LessonId('l-1'), NoShow(at: at), key: 'key-7');
+
+        expect(keys, ['key-7', 'key-7']);
+      });
+
+      test('a change the server refuses is a Failure, so it leaves the queue', () async {
+        final server = Recorded(
+          (request) => problemAnswer(
+            InvalidTransition(
+              from: NoShow(at: at),
+              to: Held(at: at),
+            ),
+          ),
+        );
+
+        final result = await HttpLessonRepository(clientOver(server.client))
+            .send(const LessonId('l-1'), Held(at: at), key: 'key-1');
+
+        expect(result.errorOrNull, isA<InvalidTransition>());
+      });
+
+      test('no answer is unreachable, so the change stays in the queue', () {
+        final down = clientOver(MockClient((request) async => throw http.ClientException('down')));
+
+        expect(
+          HttpLessonRepository(down).send(const LessonId('l-1'), Held(at: at), key: 'key-1'),
+          throwsA(isA<RepositoryException>().having((e) => e.failure, 'failure', RepositoryFailure.unreachable)),
+        );
+      });
+
+      test('a status no queue holds is a mistake in the app, not a request', () {
+        final repository = HttpLessonRepository(clientOver(Recorded((request) => jsonAnswer(null)).client));
+
+        expect(() => repository.send(const LessonId('l-1'), const Pending(), key: 'key-1'), throwsArgumentError);
       });
     });
 
