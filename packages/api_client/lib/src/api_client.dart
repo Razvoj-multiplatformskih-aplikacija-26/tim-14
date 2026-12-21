@@ -68,13 +68,23 @@ final class ApiClient {
 
   Future<ApiAnswer> get(String path, {Map<String, String>? query}) => _send('GET', path, query: query);
 
-  Future<ApiAnswer> post(String path, {Map<String, Object?>? body}) => _send('POST', path, body: body);
+  /// [idempotencyKey] marks a change from the queue: every attempt of the same change sends the same key, so the
+  /// server runs it once even when an earlier answer was lost on the way back.
+  Future<ApiAnswer> post(String path, {Map<String, Object?>? body, String? idempotencyKey}) =>
+      _send('POST', path, body: body, idempotencyKey: idempotencyKey);
 
   Future<ApiAnswer> delete(String path) => _send('DELETE', path);
 
-  Future<ApiAnswer> _send(String method, String path, {Map<String, String>? query, Map<String, Object?>? body}) async {
+  Future<ApiAnswer> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+    String? idempotencyKey,
+  }) async {
     final request = http.Request(method, baseUri.replace(path: path, queryParameters: query))
       ..headers['Accept'] = 'application/json';
+    if (idempotencyKey != null) request.headers[ApiHeaders.idempotencyKey] = idempotencyKey;
     if (!keepsSessionInCookie) {
       if (await tokens.read() case final token?) request.headers['Authorization'] = 'Bearer $token';
     }

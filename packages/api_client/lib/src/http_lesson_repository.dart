@@ -6,10 +6,11 @@ import 'package:use_cases/use_cases.dart';
 import 'api_client.dart';
 
 /// [LessonRepository] over HTTP, for both apps. The Blocs and the screens use the same port as with the fakes.
+/// It is also the [LessonChangeSender] the backoffice's queue sends its changes through.
 ///
 /// The server never trusts the client's copy of a lesson: a write sends only what the action needs (the slot and
 /// the message, a note, nothing at all), and the server loads the lesson itself and runs the same use case.
-final class HttpLessonRepository implements LessonRepository {
+final class HttpLessonRepository implements LessonRepository, LessonChangeSender {
   const HttpLessonRepository(this._api);
 
   final ApiClient _api;
@@ -69,6 +70,19 @@ final class HttpLessonRepository implements LessonRepository {
   Future<Result<Confirmation>> saveConfirmation(Confirmation confirmation) async {
     final answer = await _api.post(ApiPaths.confirmation(confirmation.confirmed.id.value));
     return resultOf(answer, (json) => ConfirmationDto.fromJson(object(json)).toDomain());
+  }
+
+  /// A change made offline. Its time travels in the body as `recordedAt`, because the server decides with it; the
+  /// [key] travels in the header, because it names the attempt, not the change.
+  @override
+  Future<Result<Lesson>> send(LessonId id, LessonStatus status, {required String key}) async {
+    final (path, body) = switch (status) {
+      Held(:final at, :final note) => (ApiPaths.held(id.value), HeldDto(note: note?.text, recordedAt: at).toJson()),
+      NoShow(:final at) => (ApiPaths.noShow(id.value), RecordedDto(recordedAt: at).toJson()),
+      Rejected(:final at) => (ApiPaths.rejection(id.value), RecordedDto(recordedAt: at).toJson()),
+      Pending() || Confirmed() || Cancelled() => throw ArgumentError.value(status, 'status', 'Never queued'),
+    };
+    return resultOf(await _api.post(path, body: body, idempotencyKey: key), _lesson);
   }
 
   Future<List<Lesson>> _lessons(Map<String, String> query) async {
