@@ -62,6 +62,7 @@ void main() {
         verifications: PostgresVerifications(database),
         sessions: sessions,
         notifications: testNotifications(mailer),
+        answers: MemoryAnswers(),
         clock: clock,
       ),
     );

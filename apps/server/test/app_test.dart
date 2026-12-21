@@ -29,6 +29,7 @@ void main() {
         verifications: UnusedVerifications(),
         sessions: testSessions(),
         notifications: testNotifications(),
+        answers: MemoryAnswers(),
       ),
     );
     base = Uri.parse('http://localhost:${server.port}');

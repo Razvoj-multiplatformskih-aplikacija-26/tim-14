@@ -4,6 +4,7 @@ import 'package:use_cases/use_cases.dart';
 
 import 'cors.dart';
 import 'http.dart';
+import 'idempotency.dart';
 import 'lesson_notifications.dart';
 import 'public_handlers.dart';
 import 'sessions.dart';
@@ -25,6 +26,7 @@ Handler buildHandler({
   required VerificationRepository verifications,
   required SessionHandlers sessions,
   required LessonNotifications notifications,
+  required AnswerStore answers,
   Clock clock = const SystemClock(),
 }) {
   final public = PublicHandlers(professors, lessons);
@@ -50,9 +52,10 @@ Handler buildHandler({
     ..post(ApiPaths.cancellation(':id'), student.cancel)
     // Staff (D6)
     ..post(ApiPaths.confirmation(':id'), staff.confirm)
-    ..post(ApiPaths.rejection(':id'), staff.reject)
-    ..post(ApiPaths.held(':id'), staff.held)
-    ..post(ApiPaths.noShow(':id'), staff.noShow)
+    // The three actions the backoffice queues offline. A repeated Idempotency-Key gets the saved answer (KT3).
+    ..post(ApiPaths.rejection(':id'), once(answers, staff.reject))
+    ..post(ApiPaths.held(':id'), once(answers, staff.held))
+    ..post(ApiPaths.noShow(':id'), once(answers, staff.noShow))
     ..get(ApiPaths.verifications, staff.verificationQueue)
     ..post(ApiPaths.approval(':id'), staff.approve)
     ..post(ApiPaths.verificationRejection(':id'), staff.rejectProfessor)

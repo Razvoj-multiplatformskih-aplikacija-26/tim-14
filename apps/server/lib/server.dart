@@ -4,6 +4,7 @@ export 'src/config.dart';
 export 'src/database.dart';
 export 'src/demo_data.dart';
 export 'src/env_file.dart';
+export 'src/idempotency.dart';
 export 'src/lesson_notifications.dart';
 export 'src/mail.dart';
 export 'src/passwords.dart';

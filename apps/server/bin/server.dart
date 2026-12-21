@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:relic/relic.dart' show IOAdapter, RelicServer;
 import 'package:server/server.dart';
+import 'package:use_cases/use_cases.dart' show SystemClock;
 
 Future<void> main() async {
   final config = ServerConfig.fromEnvironment(serverEnvironment());
@@ -32,6 +33,7 @@ Future<void> main() async {
         secureCookie: config.secureCookie,
       ),
       notifications: LessonNotifications(resend ?? LogMailer(stdout.writeln), inbox: config.mailTo ?? 'log'),
+      answers: PostgresAnswers(database, const SystemClock()),
     ),
   );
   stdout.writeln('Server on http://${config.host}:${config.port}');

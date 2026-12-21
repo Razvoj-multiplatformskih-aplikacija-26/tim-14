@@ -49,6 +49,9 @@ final class MemoryLessons implements LessonRepository {
   final List<Lesson> lessons;
   var _nextId = 0;
 
+  /// How many times [save] wrote a lesson. A repeated request that must not run again leaves it as it was.
+  var writes = 0;
+
   Lesson? stored(LessonId id) => lessons.where((lesson) => lesson.id == id).firstOrNull;
 
   void _put(Lesson lesson) {
@@ -96,6 +99,7 @@ final class MemoryLessons implements LessonRepository {
       return const Failure(LessonChanged());
     }
     _put(lesson);
+    writes++;
     return Success(lesson);
   }
 
