@@ -67,6 +67,10 @@ Future<Map<String, Object?>> readObject(Request request) async {
   };
 }
 
+/// Like [readObject], but no body at all is an empty object: the web backoffice sends none.
+Future<Map<String, Object?>> readOptionalObject(Request request) async =>
+    request.mimeType == null ? const {} : await readObject(request);
+
 Middleware handleErrors() =>
     (Handler next) => (Request request) async {
       try {

@@ -44,53 +44,73 @@ final class StaffHandlers {
     return respond(result, (confirmation) => confirmation.toDto().toJson());
   }
 
-  /// `POST /lessons/{id}/rejection` → the rejected lesson.
+  /// `POST /lessons/{id}/rejection` with `{"recordedAt": …}` (optional, or no body) → the rejected lesson.
   Future<Response> reject(Request request) async {
     final caller = currentUser(request);
-    final lesson = await _visibleLesson(request, caller);
-    if (lesson == null) {
-      return problem(const NotFound());
-    }
-    final result = await RejectLesson(_lessons, _clock, caller)(lesson);
-    if (result is Success<Lesson>) {
-      unawaited(_notifications.rejected(result.value));
-    }
-    return respond(result, (lesson) => lesson.toDto().toJson());
+    if (await _visibleLesson(request, caller) == null) return problem(const NotFound());
+    final body = RecordedDto.fromJson(await readOptionalObject(request));
+    return _change(
+      request,
+      body.recordedAt,
+      (lesson, clock) => RejectLesson(_lessons, clock, caller)(lesson),
+      onChanged: (lesson) => unawaited(_notifications.rejected(lesson)),
+    );
   }
 
-  /// `POST /lessons/{id}/held` with `{"note": …}` (optional) → the lesson, now held.
+  /// `POST /lessons/{id}/held` with `{"note": …, "recordedAt": …}` (both optional) → the lesson, now held.
   ///
   /// The body is read only after the visibility check, so a stranger gets 404 whatever they send.
   Future<Response> held(Request request) async {
     final caller = currentUser(request);
-    final lesson = await _visibleLesson(request, caller);
-    if (lesson == null) {
-      return problem(const NotFound());
-    }
-
-    final text = HeldDto.fromJson(await readObject(request)).note;
+    if (await _visibleLesson(request, caller) == null) return problem(const NotFound());
+    final body = HeldDto.fromJson(await readObject(request));
     LessonNote? note;
-    if (text != null) {
+    if (body.note case final text?) {
       final parsed = LessonNote.parse(text);
-      if (parsed is Failure<LessonNote>) {
-        return problem(parsed.error);
-      }
+      if (parsed is Failure<LessonNote>) return problem(parsed.error);
       note = parsed.valueOrNull;
     }
-
-    final result = await RecordHeld(_lessons, _clock, caller)(lesson, note: note);
-    return respond(result, (lesson) => lesson.toDto().toJson());
+    return _change(
+      request,
+      body.recordedAt,
+      (lesson, clock) => RecordHeld(_lessons, clock, caller)(lesson, note: note),
+    );
   }
 
-  /// `POST /lessons/{id}/no-show` → the lesson, now a no-show.
+  /// `POST /lessons/{id}/no-show` with `{"recordedAt": …}` (optional, or no body) → the lesson, now a no-show.
   Future<Response> noShow(Request request) async {
     final caller = currentUser(request);
-    final lesson = await _visibleLesson(request, caller);
-    if (lesson == null) {
-      return problem(const NotFound());
+    if (await _visibleLesson(request, caller) == null) return problem(const NotFound());
+    final body = RecordedDto.fromJson(await readOptionalObject(request));
+    return _change(request, body.recordedAt, (lesson, clock) => RecordNoShow(_lessons, clock, caller)(lesson));
+  }
+
+  /// The three changes the backoffice queues offline, and the conflict rule for them (KT3).
+  ///
+  /// The use case runs with a clock that shows when the change was made ([actionTime]: the device's time, but
+  /// never after the server's). The first change to reach the server wins. A later one that wants what the lesson
+  /// already is ([sameIntent]) is a success without a second write or email; any other is refused with the reason.
+  Future<Response> _change(
+    Request request,
+    DateTime? recordedAt,
+    Future<Result<Lesson>> Function(Lesson lesson, Clock clock) run, {
+    void Function(Lesson lesson)? onChanged,
+  }) async {
+    final clock = _ActionClock(actionTime(recordedAt: recordedAt, now: _clock.now()));
+    for (var attempt = 1; ; attempt++) {
+      final lesson = await _visibleLesson(request, currentUser(request));
+      if (lesson == null) return problem(const NotFound());
+
+      final result = await run(lesson, clock);
+      final error = result.errorOrNull;
+      // Someone wrote between our read and our write: look again.
+      if (error is LessonChanged && attempt < 3) continue;
+      // The lesson already is what the caller wants: a success without a second effect.
+      if (error is InvalidTransition && sameIntent(error.from, error.to)) return json(200, lesson.toDto().toJson());
+
+      if (result is Success<Lesson>) onChanged?.call(result.value);
+      return respond(result, (lesson) => lesson.toDto().toJson());
     }
-    final result = await RecordNoShow(_lessons, _clock, caller)(lesson);
-    return respond(result, (lesson) => lesson.toDto().toJson());
   }
 
   /// `GET /verifications` → the profiles waiting for a decision, the longest-waiting first.
@@ -147,4 +167,14 @@ final class StaffHandlers {
 
   /// The `:id` of the route. Every route of this class has one, so it is always there.
   String _pathId(Request request) => request.rawPathParameters[#id]!;
+}
+
+/// A clock stopped at the moment a change was made. The use cases stay as they are: they read "now" from it.
+final class _ActionClock implements Clock {
+  const _ActionClock(this._at);
+
+  final DateTime _at;
+
+  @override
+  DateTime now() => _at;
 }

@@ -32,8 +32,10 @@ Handler once(AnswerStore answers, Handler handler) => (Request request) async {
     return saved.request == sent ? savedResponse(saved.status, saved.body) : problemResponse(keyReused);
   }
 
-  // The body was read above, so the handler gets a request with a fresh one.
-  final result = await handler(request.copyWith(body: Body.fromString(body, mimeType: request.mimeType)));
+  // The body was read above, so the handler gets a request with a fresh one. No body stays no body: the
+  // web backoffice sends no-show and rejection without one.
+  final fresh = body.isEmpty ? Body.empty() : Body.fromString(body, mimeType: request.mimeType);
+  final result = await handler(request.copyWith(body: fresh));
   if (result is! Response) return result;
   final text = await result.readAsString();
   if (result.statusCode < 500) await answers.save(user, key, (request: sent, status: result.statusCode, body: text));
