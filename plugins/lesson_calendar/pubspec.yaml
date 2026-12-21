@@ -1,0 +1,25 @@
+name: lesson_calendar
+description: Opens the phone's calendar with a lesson filled in. Android only.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.38.0'
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: 27.3.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: rs.raf.tim14.lesson_calendar
+        pluginClass: LessonCalendarPlugin
