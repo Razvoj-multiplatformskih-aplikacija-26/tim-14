@@ -179,12 +179,20 @@ void main() {
       expect(fourth, const Failure<Lesson>(TooManyPendingRequests(max: maxPendingRequests)));
     });
 
-    test('a confirmed lesson of Milica has started, so she can record it as held', () async {
+    // Checks 3, 5, 7 and 8 in the README each use one up, and two are left for rehearsal.
+    test('six confirmed lessons of Milica have started, and she can record each as held', () async {
       final started = (await lessons.lessonsOfProfessor(milica.id))
-          .where((lesson) => lesson.status is Confirmed && hasStarted(lesson, now: seededAt));
+          .where((lesson) => lesson.status is Confirmed && hasStarted(lesson, now: seededAt))
+          .toList();
 
-      expect(started, isNotEmpty);
-      expect(recordHeld(started.first, by: milica, now: seededAt), isA<Success<Lesson>>());
+      expect(started, hasLength(greaterThanOrEqualTo(6)));
+      for (final lesson in started) {
+        expect(
+          recordHeld(lesson, by: milica, now: seededAt),
+          isA<Success<Lesson>>(),
+          reason: '${lesson.id}',
+        );
+      }
     });
 
     test('Ana can still cancel one confirmed lesson and is too late for another', () async {
