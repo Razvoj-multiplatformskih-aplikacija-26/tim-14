@@ -133,6 +133,53 @@ DemoData demoData(DateTime now) {
       message: 'Treba mi pomoć oko kvadratnih nejednačina, imam test u petak.',
       status: Confirmed(at: hoursAgo(76)),
     ),
+    // Five more that have started, so every offline check in the README gets a lesson of its own, at any hour of
+    // seeding. Back to back with c-06 but never overlapping: c-24 ends when c-06 starts.
+    _lesson(
+      'c-24',
+      _marija,
+      srednja,
+      start: hoursAgo(2),
+      createdAt: hoursAgo(72),
+      message: 'Spremam kontrolni iz trigonometrije, volela bih da uradimo zadatke sa jednačinama.',
+      status: Confirmed(at: hoursAgo(70)),
+    ),
+    _lesson(
+      'c-25',
+      _luka,
+      malaMatura,
+      start: hoursAgo(3),
+      createdAt: hoursAgo(72),
+      message: 'Treba mi još vežbe sa površinama i zapreminama pred malu maturu.',
+      status: Confirmed(at: hoursAgo(70)),
+    ),
+    _lesson(
+      'c-26',
+      _petar,
+      prijemni,
+      start: hoursAgo(5),
+      createdAt: hoursAgo(72),
+      message: 'Hteo bih da prođemo jedan stari test za prijemni i vidimo gde grešim.',
+      status: Confirmed(at: hoursAgo(70)),
+    ),
+    _lesson(
+      'c-27',
+      _mina,
+      srednja,
+      start: dayAt(-1, 10),
+      createdAt: hoursAgo(72),
+      message: 'Možemo li da utvrdimo logaritamske jednačine pred pismeni?',
+      status: Confirmed(at: hoursAgo(70)),
+    ),
+    _lesson(
+      'c-28',
+      _vuk,
+      malaMatura,
+      start: dayAt(-1, 15),
+      createdAt: hoursAgo(72),
+      message: 'Najteži su mi zadaci sa procentima, možemo li njih da vežbamo?',
+      status: Confirmed(at: hoursAgo(70)),
+    ),
     // Two days ahead: "held" is refused (LessonNotStarted), and Ana can still cancel it.
     _lesson(
       'c-07',
