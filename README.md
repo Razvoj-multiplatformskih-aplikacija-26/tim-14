@@ -41,6 +41,23 @@ Server je Dart aplikacija na Relic-u u `apps/server`, nad PostgreSQL bazom. Šem
 - **Spoljni servis.** Email preko Resend-a, iza `Mailer` porta, poziva samo server. Šalje se kada učenik zatraži čas i kada profesor zahtev potvrdi (tada i učenicima čiji su zahtevi automatski odbijeni) ili odbije. Bez ključa (`RESEND_API_KEY` prazan) server email samo upisuje u svoj log. Sa ključem sav email ide na `MAIL_TO`, jer Resend-ov probni pošiljalac isporučuje samo na adresu sa kojom je nalog otvoren.
 - Rad bez mreže (zahtev 4) nije deo KT2.
 
+## Plugin: dodaj čas u kalendar
+
+Na detalju potvrđenog časa u mobilnoj aplikaciji učenik dodirne „Dodaj u kalendar“, a telefon otvori svoj kalendar sa već popunjenim časom: naslov je „Čas: ime profesora“, opis je poruka koju je učenik poslao, a početak i kraj su termin časa. Događaj čuva sam učenik. Flutter ne ume da otvori kalendar telefona, pa je to sopstveni plugin `plugins/lesson_calendar` sa nativnim kodom u Kotlinu, samo za Android.
+
+- **Veza Darta i Kotlina.** Opisana je na jednom mestu, u `plugins/lesson_calendar/pigeons/calendar_api.dart` (Pigeon). Iz tog fajla se generišu `lib/src/calendar_api.g.dart` i `CalendarApi.g.kt`, i oba su u repozitorijumu. Posle izmene opisa, u folderu plugina: `dart run pigeon --input pigeons/calendar_api.dart`.
+- **Nativni kôd.** `LessonCalendarPlugin.kt` šalje Android Intent `ACTION_INSERT` sa naslovom, opisom i vremenom. Kada na telefonu nema aplikacije za kalendar, vraća `false`.
+- **Port i adapter.** Ekran zna samo za port `LessonCalendar` iz paketa `use_cases`. Adapter `PhoneCalendar` (`apps/mobile/lib/data`) od časa pravi događaj i poziva plugin. U testovima ekran dobija lažni kalendar.
+- **Dozvola.** Nije potrebna, jer aplikacija ne upisuje ništa u kalendar, nego samo otvara kalendar telefona. Zato aplikacija i ne zna da li je događaj sačuvan, već samo da se kalendar otvorio.
+- **Bez plugina.** Na platformi bez nativnog dela (veb, iOS) i na telefonu bez kalendara aplikacija radi dalje, a posle dodira na dugme piše *Kalendar nije dostupan na ovom uređaju.*
+
+Provera na Androidu: prijava kao `ucenik1`, potvrđen čas, „Dodaj u kalendar“. Na emulatoru Google Calendar popunjen čas prikazuje tek kada je na emulatoru prijavljen Google nalog, a bez naloga otvara samo mesečni prikaz. Provera na platformi bez implementacije, nad demo podacima:
+
+    cd apps/mobile
+    flutter run -d chrome --web-port 8083 --dart-define=FAKE_DATA=true
+
+pa isti čas i isto dugme.
+
 ## Pokretanje
 
 Potrebni su Docker (sa Compose-om) i Flutter (stable).
@@ -106,7 +123,7 @@ Lozinka svih naloga je `DEMO_PASSWORD` iz `.env` (`casovi-demo` u `.env.example`
 
 ## Testovi
 
-Testovi se pokreću iz foldera paketa: `dart test` u `domain`, `use_cases`, `blocs`, `api_contract`, `api_mapping` i `api_client`, a `flutter test` u `ui` i u obe aplikacije.
+Testovi se pokreću iz foldera paketa: `dart test` u `domain`, `use_cases`, `blocs`, `api_contract`, `api_mapping` i `api_client`, a `flutter test` u `ui`, u obe aplikacije i u `plugins/lesson_calendar`.
 
 Testovi servera sa oznakom `db` traže bazu. Prvo `docker compose up -d db`, pa u `apps/server`:
 

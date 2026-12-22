@@ -38,6 +38,13 @@ jobs:
             path: apps/server
             # CI has no Postgres. The db-tagged tests run locally against `docker compose up -d db`.
             command: dart test -x db
+          - package: lesson_calendar
+            path: plugins/lesson_calendar
+            command: flutter test
+          - package: backoffice
+            path: apps/backoffice
+            # Offline work: local database, queue and refresh.
+            command: flutter test
 
     steps:
       - uses: actions/checkout@v4
