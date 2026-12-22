@@ -19,6 +19,8 @@ dependencies:
   flutter_bloc: 9.1.1
   flutter_secure_storage: 11.2.0
   go_router: 18.0.2
+  lesson_calendar:
+    path: ../../plugins/lesson_calendar
   ui:
     path: ../../packages/ui
   use_cases:

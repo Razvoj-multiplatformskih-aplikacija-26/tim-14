@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:ui/ui.dart';
 
+import '../dependencies.dart';
 import '../text/dates.dart';
 import '../text/domain_errors.dart';
 import '../text/failures.dart';
@@ -111,6 +112,7 @@ class _LessonDetail extends StatelessWidget {
         _StepRow(text: 'Zahtev poslat', time: lesson.createdAt),
         _statusStep(lesson.status),
         const SizedBox(height: AppSpacing.px24),
+        if (lesson.status is Confirmed) _CalendarButton(lesson: lesson),
         _ActionButton(item: item),
       ],
     );
@@ -195,6 +197,27 @@ class _StepRow extends StatelessWidget {
       ),
     );
   }
+}
+
+// Ovde nema Bloc-a, jer nema stanja koje bi se pamtilo: dugme pozove port i prikaže odgovor.
+class _CalendarButton extends StatelessWidget {
+  const _CalendarButton({required this.lesson});
+
+  final Lesson lesson;
+
+  Future<void> _add(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final opened = await context.read<AppDependencies>().calendar.add(lesson);
+    if (!opened) {
+      messenger.showSnackBar(const SnackBar(content: Text('Kalendar nije dostupan na ovom uređaju.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.px12),
+    child: OutlinedButton(onPressed: () => _add(context), child: const Text('Dodaj u kalendar')),
+  );
 }
 
 class _ActionButton extends StatelessWidget {

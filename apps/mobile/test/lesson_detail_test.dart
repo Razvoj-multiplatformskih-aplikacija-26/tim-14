@@ -1,3 +1,4 @@
+import 'package:domain/domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/demo_data.dart';
@@ -10,7 +11,7 @@ import 'helpers.dart';
 void main() {
   const clock = SystemClock();
 
-  Future<void> openApp(WidgetTester tester) async {
+  Future<void> openApp(WidgetTester tester, {FakeCalendar? calendar}) async {
     // Ekran visok kao telefon (400 x 1000), da ceo detalj stane bez skrolovanja.
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 3;
@@ -18,7 +19,7 @@ void main() {
 
     final failSwitch = FailSwitch();
     final lessons = FakeLessonRepository(demoLessons(clock.now()), failSwitch);
-    await tester.pumpWidget(testApp(lessons: lessons, failSwitch: failSwitch));
+    await tester.pumpWidget(testApp(lessons: lessons, failSwitch: failSwitch, calendar: calendar));
     await tester.pumpAndSettle(const Duration(seconds: 1));
   }
 
@@ -67,5 +68,29 @@ void main() {
 
     expect(find.text('Potvrđeno'), findsOneWidget);
     expect(find.text('Otkaži čas'), findsOneWidget);
+  });
+
+  testWidgets('without a calendar on the device, "Dodaj u kalendar" says so', (tester) async {
+    await openApp(tester, calendar: FakeCalendar());
+
+    await tester.tap(find.text('Milica Jovanović').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dodaj u kalendar'));
+    await tester.pump();
+
+    expect(find.text('Kalendar nije dostupan na ovom uređaju.'), findsOneWidget);
+  });
+
+  testWidgets('with a calendar, the open lesson goes to it and there is no message', (tester) async {
+    final calendar = FakeCalendar(available: true);
+    await openApp(tester, calendar: calendar);
+
+    await tester.tap(find.text('Milica Jovanović').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dodaj u kalendar'));
+    await tester.pump();
+
+    expect(calendar.added.single.id, const LessonId('c-03'));
+    expect(find.text('Kalendar nije dostupan na ovom uređaju.'), findsNothing);
   });
 }
