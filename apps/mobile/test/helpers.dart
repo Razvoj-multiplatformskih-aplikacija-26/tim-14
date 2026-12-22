@@ -1,3 +1,4 @@
+import 'package:domain/domain.dart';
 import 'package:mobile/app.dart';
 import 'package:mobile/data/demo_data.dart';
 import 'package:mobile/data/fail_switch.dart';
@@ -20,6 +21,7 @@ App testApp({
   required FailSwitch failSwitch,
   Clock clock = const SystemClock(),
   FakeSessionRepository? sessions,
+  LessonCalendar? calendar,
 }) => App(
   dependencies: AppDependencies(
     clock: clock,
@@ -27,5 +29,20 @@ App testApp({
     professors: demoProfessorRepository(failSwitch),
     sessions: sessions ?? FakeSessionRepository(signedIn: ana),
     failSwitch: failSwitch,
+    calendar: calendar ?? FakeCalendar(),
   ),
 );
+
+// Testovi nikad ne zovu plugin: flutter test se predstavlja kao Android, a Kotlina tamo nema.
+final class FakeCalendar implements LessonCalendar {
+  FakeCalendar({this.available = false});
+
+  final bool available;
+  final added = <Lesson>[];
+
+  @override
+  Future<bool> add(Lesson lesson) async {
+    added.add(lesson);
+    return available;
+  }
+}

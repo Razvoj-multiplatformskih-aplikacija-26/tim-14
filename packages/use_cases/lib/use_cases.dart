@@ -11,6 +11,7 @@ export 'src/lessons/reject_lesson.dart';
 export 'src/lessons/request_lesson.dart';
 export 'src/lessons/send_rule.dart';
 export 'src/lessons/withdraw_request.dart';
+export 'src/ports/lesson_calendar.dart';
 export 'src/ports/lesson_change_sender.dart';
 export 'src/ports/lesson_feed.dart';
 export 'src/ports/lesson_repository.dart';

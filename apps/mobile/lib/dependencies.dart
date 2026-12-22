@@ -7,6 +7,7 @@ import 'data/fail_switch.dart';
 import 'data/fake_lesson_repository.dart';
 import 'data/fake_professor_repository.dart';
 import 'data/fake_session_repository.dart';
+import 'data/phone_calendar.dart';
 
 // Sve što aplikacija dobija spolja, na jednom mestu. Ekrani i Bloc-ovi vide samo portove iz use_cases,
 // pa ne znaju da li podaci dolaze sa servera ili iz lažnih repozitorijuma.
@@ -17,6 +18,7 @@ final class AppDependencies {
     required this.professors,
     required SessionRepository sessions,
     this.failSwitch,
+    this.calendar = const PhoneCalendar(),
   }) : logIn = LogIn(sessions),
        restoreSession = RestoreSession(sessions),
        logOut = LogOut(sessions),
@@ -62,6 +64,7 @@ final class AppDependencies {
   final RestoreSession restoreSession;
   final LogOut logOut;
   final Stream<void> sessionExpirations;
+  final LessonCalendar calendar;
 
   // null nad serverom: grešku tada pravi pravi server (npr. docker compose stop server).
   final FailSwitch? failSwitch;
