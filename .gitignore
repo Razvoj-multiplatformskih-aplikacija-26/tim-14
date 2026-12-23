@@ -27,3 +27,4 @@ key.properties
 coverage/
 
 .claude
+.gradle/
